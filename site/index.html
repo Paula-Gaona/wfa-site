@@ -2284,6 +2284,38 @@ function jobImportTable(){
     </tbody></table></div>
     <div class="row" style="gap:8px"><button class="btn small" data-act="job-import-add" ${good ? '' : 'disabled'}>Add ${good} ${good === 1 ? 'listing' : 'listings'}</button><button class="btn ghost small" data-act="job-import-cancel">Cancel</button></div></div>`;
 }
+// Removing listings from a file: each row names a listing by its link, or by company and job title. Nothing is removed
+// until the officer has seen the list and clicked twice.
+const jobLinkKey = x => String(x || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[\/#?]+$/, '');
+function jobRemoveFrom(rows, name){
+  rows = rows.filter(r => r.some(x => String(x).trim()));
+  const top = rows.findIndex(r => r.some(x => ['company', 'link', 'url'].includes(String(x).trim().toLowerCase())));
+  const head = (rows[top] || []).map(x => String(x).trim().toLowerCase()), col = (...names) => head.findIndex(h => names.includes(h));
+  const at = { company: col('company'), title: col('job title', 'title'), url: col('link', 'url') };
+  if (top < 0 || (at.url < 0 && (at.company < 0 || at.title < 0))) return toast('That file needs a Link column, or Company and Job title columns.');
+  const all = (db.jobs || []).filter(j => j.kind !== 'employer'), used = new Set();
+  const out = rows.slice(top + 1).map(cells => {
+    const cell = i => i < 0 ? '' : String(cells[i] == null ? '' : cells[i]).trim(), link = cell(at.url), company = cell(at.company), title = cell(at.title);
+    if (!link && !(company && title)) return null;
+    // The link is the surest match. Without one (or if it isn't on the site), company and job title together.
+    let hits = link ? all.filter(j => jobLinkKey(j.url) === jobLinkKey(link)) : [];
+    if (!hits.length && company && title) hits = all.filter(j => j.company.trim().toLowerCase() === company.toLowerCase() && j.title.trim().toLowerCase() === title.toLowerCase());
+    hits = hits.filter(j => !used.has(j.id)); hits.forEach(j => used.add(j.id));
+    return { company: company || (hits[0] || {}).company || '', title: title || (hits[0] || {}).title || '', link, hits };
+  }).filter(Boolean);
+  if (!out.length) return toast('That file has no rows to check.');
+  ui.jobRemove = { name, rows: out, sure: false }; render();
+}
+function jobRemoveTable(){
+  const rm = ui.jobRemove; if (!rm) return '';
+  const n = rm.rows.reduce((a, r) => a + r.hits.length, 0), miss = rm.rows.filter(r => !r.hits.length).length;
+  return `<div class="stack" style="gap:10px"><strong>${esc(rm.name)}: ${n} ${n === 1 ? 'listing' : 'listings'} found to remove${miss ? `, ${miss} ${miss === 1 ? 'row isn’t' : 'rows aren’t'} on the site` : ''}</strong>
+    <div class="table-wrap" style="max-height:22rem;overflow:auto"><table><thead><tr><th>Company</th><th>Job title</th><th>Status</th></tr></thead><tbody>
+      ${rm.rows.map(r => `<tr><td>${esc(r.company)}</td><td>${esc(r.title || r.link)}</td><td>${r.hits.length ? (r.hits.length > 1 ? `Will be removed (${r.hits.length} copies)` : 'Will be removed') : '<span class="muted">Not on the site</span>'}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn small" data-act="job-remove-go" ${n ? '' : 'disabled'}>${rm.sure ? `Click again to remove ${n} for good` : `Remove ${n} ${n === 1 ? 'listing' : 'listings'}`}</button><button class="btn ghost small" data-act="job-remove-cancel">Cancel</button>
+      ${rm.sure ? '<span class="hint">This can’t be undone.</span>' : ''}</div></div>`;
+}
 // All the text a listing can be found by.
 const jobFindText = j => [j.title, j.company, j.descr, j.officer_notes, JOB_KINDS[j.kind], j.remote ? 'Remote' : '', ...(j.careers || []).map(jobCareerName), ...(j.semesters || []), ...(j.states || []).flatMap(x => [x, JOB_STATES[x]])].filter(Boolean).join(' ').toLowerCase();
 // Past this many year-round employers the list shortens to the first few (fewer on phones) with a button to show them all.
@@ -2329,11 +2361,13 @@ function viewJobs(){
     <section class="page-head"><div class="eyebrow">Careers</div><h1 class="page">Jobs and internships</h1>
       <p class="muted">Finance openings for UVU students, picked out by our officers. Select a listing for the details and the link to apply. Freshman or sophomore? See <a href="#programs">Early programs</a>.</p></section>
     ${session ? '' : `<div class="notice row" style="justify-content:space-between;align-items:center;gap:10px"><span><strong>Get openings matched to you.</strong> Members get an email every Monday with new listings picked for their year and career interests. Joining is free.</span><a class="btn small" href="#signup">Join the WFA</a></div>`}
-    ${off ? `<section class="panel stack" style="gap:10px"><h3 style="margin:0">Add listings</h3>
+    ${off ? `<section class="panel stack" style="gap:10px"><h3 style="margin:0">Add or remove listings</h3>
       <div class="row" style="gap:8px"><button class="btn small" data-act="job-new">+ Add a job</button>${JOB_EMPLOYERS ? '<button class="btn ghost small" data-act="job-new" data-kind="employer">+ Add a year-round employer</button>' : ''}
         <button class="btn ghost small" data-act="job-template">Download template (Excel)</button>
-        <label class="btn ghost small" style="flex-direction:row;cursor:pointer">Upload Excel file<input id="job-file" type="file" accept=".xlsx,.csv,text/csv" hidden></label></div>
-      ${jobImportTable()}</section>${ui.jobDraft ? jobForm() : ''}` : ''}
+        <label class="btn ghost small" style="flex-direction:row;cursor:pointer">Upload Excel file<input id="job-file" type="file" accept=".xlsx,.csv,text/csv" hidden></label>
+        <label class="btn ghost small" style="flex-direction:row;cursor:pointer">Upload a removal file<input id="job-rm-file" type="file" accept=".xlsx,.csv,text/csv" hidden></label></div>
+      <span class="hint">A removal file lists openings to take down: a Link column, or Company and Job title. The same layout as the template works. You see what matched before anything is removed.</span>
+      ${jobImportTable()}${jobRemoveTable()}</section>${ui.jobDraft ? jobForm() : ''}` : ''}
     <input id="job-q" type="search" aria-label="Search jobs and employers" placeholder="Search jobs, companies, career paths, locations" value="${esc(f.q || '')}">
     <div class="job-filters">
       ${jobDrop('career', 'Career paths', 'All career paths', 'career paths', (db.careers || []).map(c => [c.id, c.title]), f.career)}
@@ -10485,6 +10519,13 @@ document.addEventListener('click', async ev => {
     case 'job-emp-toggle': ui.jobEmpAll = !ui.jobEmpAll; render(); break;
     case 'job-clear': ui.jobF = { career: [], sem: [], type: [], loc: [], q: '' }; history.replaceState(null, '', '#jobs'); ui._jobHash = location.hash; render(); break;
     case 'job-import-cancel': ui.jobImport = null; render(); break;
+    case 'job-remove-cancel': ui.jobRemove = null; render(); break;
+    case 'job-remove-go': { const rm = ui.jobRemove; if (!rm) break;
+      if (!rm.sure){ rm.sure = true; render(); break; }
+      const ids = rm.rows.flatMap(r => r.hits.map(j => j.id));
+      await act(async () => { for (let i = 0; i < ids.length; i += 100) must(await sb.from('job_postings').delete().in('id', ids.slice(i, i + 100)));
+        await logChange('Removed ' + ids.length + ' job listings from a removal file (' + rm.name + ')'); ui.jobRemove = null; }, `Removed ${ids.length} ${ids.length === 1 ? 'listing' : 'listings'}`);
+      break; }
     case 'job-import-add': { const rows = ui.jobImport.rows.filter(r => !r.problems.length).map(r => r.row);
       await act(async () => { must(await sb.from('job_postings').insert(rows)); await logChange('Added ' + rows.length + ' job listings from a spreadsheet'); ui.jobImport = null; }, `Added ${rows.length} ${rows.length === 1 ? 'listing' : 'listings'}`); break; }
     case 'del-resource': { const x = (db.resources || []).find(r => r.id === id);
@@ -10906,6 +10947,11 @@ document.addEventListener('change', async e => {
     if (key === 'career'){ history.replaceState(null, '', '#jobs' + (f.career.length ? '/' + f.career.join(',') : '')); ui._jobHash = location.hash; }
     render();
     document.querySelector(`[data-jobf="${key}"][value="${CSS.escape(val)}"]`)?.focus();
+  }
+  if (id === 'job-rm-file' && e.target.files[0]){
+    const file = e.target.files[0]; e.target.value = '';
+    if (/\.xls$/i.test(file.name)) toast('That’s an older Excel format. Save it as .xlsx and upload again.');
+    else { try { jobRemoveFrom(await readJobRows(file), file.name); } catch(err){ toast('Couldn’t read that file: ' + errMsg(err)); } }
   }
   if (id === 'job-file' && e.target.files[0]){
     const file = e.target.files[0]; e.target.value = '';
