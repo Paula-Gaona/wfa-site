@@ -2365,6 +2365,8 @@ function viewJobs(){
       <div class="row" style="gap:8px"><button class="btn small" data-act="job-new">+ Add a job</button>${JOB_EMPLOYERS ? '<button class="btn ghost small" data-act="job-new" data-kind="employer">+ Add a year-round employer</button>' : ''}
         <button class="btn ghost small" data-act="job-template">Download template (Excel)</button>
         <label class="btn ghost small" style="flex-direction:row;cursor:pointer">Upload Excel file<input id="job-file" type="file" accept=".xlsx,.csv,text/csv" hidden></label>
+        </div>
+      <div class="row" style="gap:8px"><span class="hint" style="align-self:center">To take openings down:</span><button class="btn ghost small" data-act="job-rm-template">Download removal template (Excel)</button>
         <label class="btn ghost small" style="flex-direction:row;cursor:pointer">Upload a removal file<input id="job-rm-file" type="file" accept=".xlsx,.csv,text/csv" hidden></label></div>
       <span class="hint">A removal file lists openings to take down: a Link column, or Company and Job title. The same layout as the template works. You see what matched before anything is removed.</span>
       ${jobImportTable()}${jobRemoveTable()}</section>${ui.jobDraft ? jobForm() : ''}` : ''}
@@ -2454,6 +2456,26 @@ async function downloadJobTemplate(){
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([await jobAddCheckboxes(await wb.xlsx.writeBuffer())], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     a.download = 'wfa-jobs-template.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+  } catch(e){ toast(errMsg(e)); }
+}
+// The removal file's template: three columns, and a second sheet saying how it's matched.
+async function downloadJobRemoveTemplate(){
+  try {
+    const ExcelJS = await loadExcelJS(), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Remove', { views: [{ state: 'frozen', ySplit: 1 }] });
+    ws.columns = [{ width: 34 }, { width: 52 }, { width: 70 }];
+    const head = ws.addRow(['Company', 'Job title', 'Link']); head.height = 26;
+    head.eachCell(cell => { cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF275D38' } }; cell.alignment = { vertical: 'middle' }; });
+    const how = wb.addWorksheet('How to fill this out');
+    how.columns = [{ width: 24 }, { width: 90 }];
+    [['Column', 'What to enter'], ['Link', 'The opening’s link, exactly as it is on the site. This is the surest way to match a listing. If you fill this in, the other two columns are optional.'],
+      ['Company and Job title', 'Use these when you don’t have the link. Both are needed, and they have to match the listing on the site (capital letters don’t matter).'],
+      ['One row per opening', 'Each row removes one opening. Rows that don’t match anything on the site are skipped, and shown to you as “Not on the site”.'],
+      ['Before anything is removed', 'After you upload the file, the site lists what it matched. Nothing is removed until you click Remove, and then click once more to confirm. Removing can’t be undone.']
+    ].forEach((r, i) => { const row = how.addRow(r); if (!i){ row.font = { bold: true, color: { argb: 'FFFFFFFF' } }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF275D38' } }; } });
+    how.getColumn(2).alignment = { wrapText: true, vertical: 'top' };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = 'wfa-jobs-removal-template.xlsx'; document.body.appendChild(a); a.click(); a.remove();
   } catch(e){ toast(errMsg(e)); }
 }
 // The first sheet as rows of text: dates as YYYY-MM-DD, and the address behind a linked cell in the Link column.
@@ -10507,6 +10529,7 @@ document.addEventListener('click', async ev => {
     case 'bulk-go': await bulkAdd(); break;
     case 'bulk-template': downloadBulkTemplate(); break;
     case 'job-template': downloadJobTemplate(); break;
+    case 'job-rm-template': downloadJobRemoveTemplate(); break;
     case 'prog-new': ui.progDraft = { id: '', firm: '', program: '', class_year: 'S', track: PROG_TRACKS[0], who: '', deadline_text: '', runs: '', status: 'exp', url: '', source: 'firm', notes: '' }; render(); document.getElementById('f-program')?.scrollIntoView({ block: 'center' }); break;
     case 'prog-edit': { const p = (db.programs || []).find(x => x.id === id); if (!p) break; ui.progDraft = { ...p }; render(); document.getElementById('f-program')?.scrollIntoView({ block: 'center' }); break; }
     case 'prog-cancel': ui.progDraft = null; render(); break;
