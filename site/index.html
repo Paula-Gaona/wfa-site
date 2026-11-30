@@ -973,6 +973,7 @@ async function load(){
   db.stats = {}; (R.stats || []).forEach(x => db.stats[x.event_id] = x);
   const group = rows => { const o = {}; (rows || []).forEach(x => (o[x.event_id] = o[x.event_id] || []).push(x.email)); return o; };
   db.rsvps = group(R.rsvps); db.attendance = group(R.att);
+  db.rsvpAt = {}; (R.rsvps || []).forEach(x => { if (x.created_at) db.rsvpAt[x.event_id + '|' + x.email] = x.created_at; });   // when each RSVP came in, for the download
   db.announcements = (R.anns || []).map(a => ({ id:a.id, title:a.title, body:a.body, aud:a.aud, pinned:a.pinned, date:iso(new Date(a.created_at)), author:a.author }));
   db.recaps = (R.recaps || []).map(x => ({ id:x.id, eventId:x.event_id, title:x.title, body:x.body, photos:x.photos || [], date:iso(new Date(x.created_at)), author:x.author }));
   db.archive = (R.archive || []).map(a => ({ id:a.id, title:a.title, type:a.type, url:a.url || '', eventId:a.event_id, desc:a.descr || '', date:a.date }));
@@ -8440,6 +8441,28 @@ document.addEventListener('change', ev => {
   if (!ev.target.classList || !ev.target.classList.contains('ro-qty') || !ui.roleEd) return;
   readRoles(); rolesModal(true);
 });
+// An event's RSVP list as an Excel file (officers): members and guests, with who's checked in.
+async function downloadRsvps(id){
+  const e = evById(id); if (!e) return;
+  try {
+    const ExcelJS = await loadExcelJS(), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('RSVPs', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const here = new Set(attended(id).map(x => String(x).toLowerCase())), guestHere = new Set(((db.guests || {})[id] || []).map(g => String(g.email || '').toLowerCase()));
+    const roleBy = {}; rolesOf(id).forEach(r => (r.officers || []).filter(Boolean).forEach(em => { const k = String(em).toLowerCase(); roleBy[k] = roleBy[k] ? roleBy[k] + ', ' + r.name : r.name; }));
+    const when = iso => iso ? fmtMtStamp(Date.parse(iso)) : '';
+    const rows = [...going(id).map(em => { const u = db.users.find(x => x.email === em) || {}, k = String(em).toLowerCase();
+        return [u.first || '', u.last || (u.first ? '' : userName(em)), em, u.uvuid || '', ['officer', 'admin'].includes(roleOf(em)) ? 'Officer' : 'Member', u.major || '', u.year || '', roleBy[k] || '', when((db.rsvpAt || {})[id + '|' + em]), here.has(k) ? 'Yes' : '']; }),
+      ...((db.guestRsvps || {})[id] || []).map(g => [g.first || '', g.last || '', g.email, g.uvid || '', 'Guest', '', '', '', when(g.created_at), guestHere.has(String(g.email).toLowerCase()) ? 'Yes' : ''])]
+      .sort((a, b) => (a[1] + a[0]).localeCompare(b[1] + b[0]));
+    ws.columns = [16, 18, 32, 12, 10, 34, 16, 22, 26, 12].map(width => ({ width }));
+    const head = ws.addRow(['First name', 'Last name', 'Email', 'UVU ID', 'Type', 'Major', 'Year', 'Role at the event', 'RSVP’d', 'Checked in']); head.height = 24;
+    head.eachCell(cell => { cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF275D38' } }; cell.alignment = { vertical: 'middle' }; });
+    rows.forEach(r => ws.addRow(r));
+    const a = document.createElement('a'), name = String(e.title).replace(/[\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `RSVPs - ${name} - ${e.date}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
+    toast(`Downloaded ${rows.length} RSVP${rows.length === 1 ? '' : 's'}`);
+  } catch (err){ toast(errMsg(err)); }
+}
 function eventOfficerExtras(e){
   const g = (db.guestRsvps || {})[e.id] || [], qs = (db.evQuestions || []).filter(q => q.event_id === e.id);
   let h = '';
@@ -8447,7 +8470,7 @@ function eventOfficerExtras(e){
   const crew = new Set(rolesOf(e.id).flatMap(r => r.officers || []).map(x => String(x).toLowerCase()));
   const rs = [...going(e.id).map(em => ({ name: userName(em), email: em, note: crew.has(String(em).toLowerCase()) ? 'Officer role' : '' })), ...g.map(x => ({ name: (x.first + ' ' + x.last).trim(), email: x.email, note: x.reminders ? 'Guest, wants reminders' : 'Guest' }))].sort((a, b) => a.name.localeCompare(b.name));
   if (rs.length) h += `<div class="panel stack" style="gap:6px;padding:12px 14px"><div class="row" style="justify-content:space-between;align-items:center"><strong>RSVPs (${rs.length})</strong>
-      <button class="btn ghost small" data-act="copy-text" data-label="Emails copied" data-text="${esc(rs.map(x => x.email).join('; '))}">Copy emails</button></div>
+      <span class="row" style="gap:6px"><button class="btn ghost small" data-act="rsvp-xlsx" data-id="${e.id}">Download (Excel)</button><button class="btn ghost small" data-act="copy-text" data-label="Emails copied" data-text="${esc(rs.map(x => x.email).join('; '))}">Copy emails</button></span></div>
     ${rs.map(x => `<div class="ev-sub">${esc(x.name)} · ${esc(x.email)}${x.note ? ' · ' + x.note : ''}</div>`).join('')}
     ${(() => { const k = going(e.id).filter(em => crew.has(String(em).toLowerCase())).length; return k ? `<span class="hint">Includes ${k} officer${k === 1 ? '' : 's'} with a role${e.cap ? (db.roleSeats[e.id] ? `, who ${k === 1 ? 'takes a seat' : 'take seats'} from the seat limit` : `, who ${k === 1 ? 'doesn’t take a seat' : 'don’t take seats'} (${seatsTaken(e.id)} of ${e.cap} seats taken)`) : ''}.</span>` : ''; })()}
     ${g.length ? '<span class="hint">Guests who join with the same email get their RSVP moved to their account.</span>' : ''}</div>`;
@@ -10530,6 +10553,7 @@ document.addEventListener('click', async ev => {
     case 'bulk-template': downloadBulkTemplate(); break;
     case 'job-template': downloadJobTemplate(); break;
     case 'job-rm-template': downloadJobRemoveTemplate(); break;
+    case 'rsvp-xlsx': await downloadRsvps(id); break;
     case 'prog-new': ui.progDraft = { id: '', firm: '', program: '', class_year: 'S', track: PROG_TRACKS[0], who: '', deadline_text: '', runs: '', status: 'exp', url: '', source: 'firm', notes: '' }; render(); document.getElementById('f-program')?.scrollIntoView({ block: 'center' }); break;
     case 'prog-edit': { const p = (db.programs || []).find(x => x.id === id); if (!p) break; ui.progDraft = { ...p }; render(); document.getElementById('f-program')?.scrollIntoView({ block: 'center' }); break; }
     case 'prog-cancel': ui.progDraft = null; render(); break;
