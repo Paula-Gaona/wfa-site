@@ -3225,7 +3225,7 @@ function viewAccount(){
             : `${esc((u.first + ' ' + u.last).trim()) || '<span class="muted">Not set</span>'} <button class="btn ghost small" data-act="edit-name" style="margin-left:6px">Edit</button>`}</dd>
           <dt>UVU ID</dt><dd class="num">${esc(u.uvuid)}</dd>
           <dt>Club emails</dt><dd>${u.emailOptIn === false ? 'Off' : 'On'} <button class="btn ghost small" data-act="mail-optin" style="margin-left:6px">${u.emailOptIn === false ? 'Turn on' : 'Turn off'}</button>
-            <div class="hint">Events and announcements. Account emails like password resets always send.</div></dd>
+            <div class="hint">Events and announcements. Account emails like password resets always send, and so do details from officers about an event you signed up for.</div></dd>
           ${installHtml() ? `<dt>App</dt><dd>${installHtml()}<div class="hint">Opens in its own window with the WFA icon, and gets message pop-ups.</div></dd>` : ''}
           <dt>Notifications</dt><dd><button class="btn ghost small" data-act="notify-settings">Notification settings</button>
             <div class="hint">Choose pop-ups and emails for messages, event reminders, check-in, surveys, and announcements.</div></dd>
@@ -3276,7 +3276,7 @@ function viewAuth(mode){
       ${yearSelect('su', '')}
       ${careerChecklist('su', [], true)}
       <label class="check"><input type="checkbox" id="su-lb" checked> Show my name on the leaderboard <span class="hint">(uncheck to appear as “Anonymous Member”)</span></label>
-      <label class="check"><input type="checkbox" id="su-mail" checked> Email me about club events and announcements <span class="hint">(you’ll still get account emails like confirmations and password resets)</span></label>
+      <label class="check"><input type="checkbox" id="su-mail" checked> Email me about club events and announcements <span class="hint">(you’ll still get account emails like confirmations and password resets, and details about events you sign up for)</span></label>
       <label>Preferred email<input id="su-email" type="email" autocomplete="email" required><span class="hint">We’ll email you a link to confirm your account. If you’re an officer, use the email on the officer list.</span></label>
       <div class="grid2">
         <label>Password<input id="su-pw" type="password" autocomplete="new-password" required><span class="hint">At least 8 characters.</span></label>
@@ -4255,13 +4255,18 @@ function mailCountSync(){
   if (hint) hint.innerHTML = mailCustomHint();
   if (count) count.textContent = n + ' recipients';
 }
+// An email to the people in one event (RSVP'd, attended, missed it, on a team) is news about something they signed up
+// for, so it reaches them even if they turned off club emails. Newsletters and job emails never count.
+const audTargeted = key => /^(rsvp|att|noshow|teams|agents):/.test(key || '') && !isNewsletter();
 function audienceEmails(key){
   const list = audienceAll(key);
-  if (key === 'staff') return list;
+  if (key === 'staff' || audTargeted(key)) return list;
   const off = new Set(db.users.filter(u => u.emailOptIn === false).map(u => u.email));
   return list.filter(e => !off.has(e));
 }
 function optedOutCount(key){ return key === 'staff' ? 0 : audienceAll(key).length - audienceEmails(key).length; }
+// How many of an event email's recipients turned off club emails (they still get it).
+function optedOutKept(key){ if (!audTargeted(key)) return 0; const off = new Set(db.users.filter(u => u.emailOptIn === false).map(u => u.email)); return audienceAll(key).filter(e => off.has(e)).length; }
 function audienceAll(key){
   const [k, id] = key.split(':');
   if (k === 'custom') return mailCustom().good;
@@ -7844,7 +7849,7 @@ function viewOfficer(){
         ${mailPlain() ? '' : `<fieldset class="rq-q"><legend>Add to the end <span class="hint">Short lines above the unsubscribe note</span></legend><div class="row" style="gap:6px 16px;flex-wrap:wrap">${mailExtrasShown().filter(x => !(isNewsletter() && nlCovers(x[0]))).map(([k, l]) => `<label class="check"><input type="checkbox" class="ml-x" value="${k}" ${mailExtrasPicked().includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>${appsOpen() ? '' : '<span class="hint">Officer applications show up here while they’re open.</span>'}</fieldset>`}
       </form>
       <section class="stack">
-        <div class="section-head"><h3>Preview</h3><span class="muted"><span id="ml-count">${to.length} recipients</span>${optedOutCount(ui.mail.aud) ? ` · ${optedOutCount(ui.mail.aud)} opted out of club emails and won’t get it` : ''}</span></div>
+        <div class="section-head"><h3>Preview</h3><span class="muted"><span id="ml-count">${to.length} recipients</span>${optedOutCount(ui.mail.aud) ? ` · ${optedOutCount(ui.mail.aud)} opted out of club emails and won’t get it` : ''}${optedOutKept(ui.mail.aud) ? ` · includes ${optedOutKept(ui.mail.aud)} who turned off club emails (this is about an event they’re in)` : ''}</span></div>
         <div class="preview" id="ml-preview">${mailPreview()}</div>
         ${isNewsletter() ? '<span class="hint">Newsletters are different for each person, so they send from the club address (below), not your own Outlook.</span>' : ''}
         <div class="panel stack" style="gap:8px" ${isNewsletter() ? 'hidden' : ''}>
@@ -10718,7 +10723,7 @@ async function scheduleMailAt(at){
   const bad = mailProblem(to, subject, text); if (bad) return toast(bad);
   toast(`Preparing ${to.length} email${to.length === 1 ? '' : 's'}…`);
   const rows = to.map(e => { const name = firstNameOf(e), mdi = isNewsletter() ? mailText(e) : md;
-    return { to_email: e, subject: withFirst(subject, name), text: withFirst(mdToPlain(mdi), name), html: withFirst(isNewsletter() ? nlHtml(e) : stdEmailHtml(mdi), name), check_opt_out: ui.mail.aud !== 'staff' }; });
+    return { to_email: e, subject: withFirst(subject, name), text: withFirst(mdToPlain(mdi), name), html: withFirst(isNewsletter() ? nlHtml(e) : stdEmailHtml(mdi), name), check_opt_out: ui.mail.aud !== 'staff' && !audTargeted(ui.mail.aud) }; });
   if (!(await saveMailDraft(true))) return;
   const id = ui.mailDraftId;
   await sb.from('email_outbox').delete().eq('draft_id', id);
