@@ -910,6 +910,7 @@ async function load(){
     headcount: off && t('event_headcount'),
     claims: signed && t('attendance_claims'),
     visits: off && t('class_visits'),
+    leads: off && t('visit_leads'),
     linkClicks: off && t('event_link_clicks'),
     rolePresets: off && sb.from('role_presets').select('roles').eq('id', 1).maybeSingle(),
     caseBoard: signed && sb.rpc('case_board'),
@@ -999,6 +1000,7 @@ async function load(){
   db.rolePresets = R.rolePresets && Array.isArray(R.rolePresets.roles) ? R.rolePresets.roles : null;
   db.claims = Array.isArray(R.claims) ? R.claims : [];
   db.linkClicks = Array.isArray(R.linkClicks) ? R.linkClicks : [];
+  db.leads = Array.isArray(R.leads) ? R.leads : null;   // instructors and offices to ask about class visits (126-class-outreach.sql)
   db.visits = (Array.isArray(R.visits) ? R.visits : []).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
   db.headcount = {}; (Array.isArray(R.headcount) ? R.headcount : []).forEach(x => db.headcount[x.event_id] = +x.extra || 0);
   db.guides = {}; (Array.isArray(R.eventGuides) ? R.eventGuides : []).forEach(x => { db.guides[x.event_id] = x.data && typeof x.data === 'object' ? x.data : {}; });
@@ -1481,6 +1483,81 @@ function visitRow(x){
       <div class="ev-title">${esc(x.course)}</div><div class="ev-sub">${fmtTime(x.start_time)}${x.end_time ? '–' + fmtTime(x.end_time) : ''}${x.room ? ' · ' + esc(x.room) : ''}${x.professor ? ' · ' + esc(x.professor) : ''}</div></div>
     <div class="going">You’re visiting</div></button>`;
 }
+/* ---------- Class visit outreach: the instructors and offices to ask (126-class-outreach.sql) ---------- */
+// One shared list. An officer claims a row before reaching out, so nobody emails the same instructor twice.
+const VL_STATUS = { new: ['Not contacted', ''], sent: ['Sent', 'soon'], follow_up: ['Follow-up needed', 'warn'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'ok'], presented: ['Presented', 'ok'], declined: ['Declined', 'bad'] };
+const VL_OFFICE_KINDS = { channel: 'Student channel (advising, orientation, another club)', office: 'Department office' };
+const vlById = id => (db.leads || []).find(l => l.id === id);
+const vlIsOffice = l => l.kind !== 'instructor';
+const vlKey = x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
+// Time to follow up: marked that way, a follow-up date that's here, or sent 6 days ago (about 4 school days) with no news.
+function vlDue(l){ if (l.status === 'follow_up') return true; if (l.status !== 'sent') return false; return l.follow_up ? l.follow_up <= todayIso() : !!l.contacted_on && ctDays(l.contacted_on) >= 6; }
+// Someone already on the list with the same name or email.
+function vlTwin(row, skipId){ const n = vlKey(row.name), e = vlKey(row.email); return (db.leads || []).find(l => l.id !== skipId && (vlKey(l.name) === n || (e.includes('@') && vlKey(l.email) === e))); }
+function vlRow(l){
+  const st = VL_STATUS[l.status] || VL_STATUS.new, mine = l.owner === session, due = vlDue(l);
+  const mail = /@/.test(l.email || '') ? l.email.split(/[;,]\s*/).filter(Boolean).map(e => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join(', ') : '';
+  const form = /^https?:\/\//i.test(l.form_url || '') ? `<a href="${esc(l.form_url)}" target="_blank" rel="noopener">UVU message form</a>` : '';
+  return `<div class="list-row" style="align-items:start" data-find="${esc([l.name, l.department, l.courses, l.sections, l.email, l.notes, l.reaches, l.ask, l.owner ? userName(l.owner) : '', st[0]].join(' ').toLowerCase())}">
+    <div style="min-width:0;flex:1 1 22rem"><div class="ev-title">${esc(l.name)} <span class="tag ${st[1]}">${st[0]}</span>${due ? ' <span class="tag warn">Time to follow up</span>' : ''}${mine ? ' <span class="tag ok">Yours</span>' : ''}</div>
+      <div class="ev-sub">${[l.courses, l.department, l.reaches].filter(Boolean).map(esc).join(' · ')}</div>
+      ${l.ask ? `<div class="ev-sub"><strong>Ask:</strong> ${esc(l.ask)}</div>` : ''}
+      <div class="ev-sub">${[mail, form, l.phone && esc(l.phone)].filter(Boolean).join(' · ') || '<span class="warn-text">No email found yet</span>'}</div>
+      <div class="ev-sub">${l.owner ? (mine ? 'You have this one' : 'Handled by <strong>' + esc(userName(l.owner)) + '</strong>') : '<span class="warn-text">Not claimed yet</span>'}${l.contacted_on ? ' · reached out ' + fmtDay(l.contacted_on) : ''}${l.follow_up && ['sent', 'follow_up'].includes(l.status) ? ' · follow up ' + fmtDay(l.follow_up) : ''}</div>
+      ${l.sections || l.notes ? `<details><summary class="hint">${l.notes ? 'Notes' : 'Sections'}</summary>${l.sections ? `<p class="hint" style="margin:6px 0 0">${esc(l.sections)}</p>` : ''}${l.notes ? `<p style="white-space:pre-wrap;margin:6px 0 0">${esc(l.notes)}</p>` : ''}</details>` : ''}</div>
+    <div class="row" style="gap:6px;justify-content:flex-end;align-items:center">
+      ${!l.owner ? `<button class="btn small" data-act="vl-claim" data-id="${l.id}">Claim</button>` : mine ? `<button class="btn ghost small" data-act="vl-drop" data-id="${l.id}">Release</button>` : ''}
+      <select class="vl-status" data-id="${l.id}" aria-label="Status for ${esc(l.name)}" style="width:auto;padding:4px 8px">${Object.entries(VL_STATUS).map(([k, [t]]) => `<option value="${k}" ${l.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${['new', 'sent', 'follow_up'].includes(l.status) ? `<button class="btn ghost small" data-act="vl-touch" data-id="${l.id}">Reached out today</button>` : ''}
+      ${l.kind === 'instructor' && l.status === 'approved' ? `<button class="btn ghost small" data-act="vl-visit" data-id="${l.id}">Schedule the visit →</button>` : ''}
+      <button class="btn ghost small" data-act="vl-edit" data-id="${l.id}">Edit</button>${delBtn('vl-' + l.id, 'Delete', 'vl-del', l.id)}</div></div>`;
+}
+function vlEditor(l, office){
+  const isNew = !l; l = l || { kind: office ? 'channel' : 'instructor', status: 'new', owner: session };
+  const staff = [...new Set([...staffEmails(), l.owner].filter(Boolean))], val = k => esc(l[k] || '');
+  return `<form class="panel stack" id="f-lead" data-id="${isNew ? 'new' : l.id}" style="gap:12px;max-width:46rem" novalidate>
+    <h3 style="margin:0">${isNew ? (office ? 'Add an office or channel' : 'Add an instructor') : 'Edit ' + esc(l.name)}</h3>
+    ${office ? `<label>What it is<select id="vl-kind">${Object.entries(VL_OFFICE_KINDS).map(([k, t]) => `<option value="${k}" ${l.kind === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+    <div class="grid2"><label>${office ? 'Office, program, or person' : 'Instructor'}<input id="vl-name" maxlength="160" value="${val('name')}"></label>
+      <label>Department <span class="hint">(optional)</span><input id="vl-dept" maxlength="160" value="${val('department')}"></label></div>
+    ${office ? `<label>Who it reaches<input id="vl-reach" maxlength="300" value="${val('reaches')}" placeholder="e.g. All new UVU students"></label>
+      <label>What to ask for<input id="vl-ask" maxlength="300" value="${val('ask')}" placeholder="e.g. Share the signup QR code in advising emails"></label>`
+      : `<label>Courses<input id="vl-courses" maxlength="300" value="${val('courses')}" placeholder="e.g. FIN 1060, ECON 2010"></label>
+      <label>Sections, times, and rooms <span class="hint">(optional)</span><input id="vl-sections" maxlength="600" value="${val('sections')}"></label>`}
+    <div class="grid2"><label>Email<input id="vl-email" maxlength="200" value="${val('email')}"></label><label>Phone <span class="hint">(optional)</span><input id="vl-phone" maxlength="60" value="${val('phone')}"></label></div>
+    <label>UVU message form link <span class="hint">(for people with no published email)</span><input id="vl-form" maxlength="400" value="${val('form_url')}" placeholder="https://www.uvu.edu/directory/message/…"></label>
+    <div class="grid2"><label>Status<select id="vl-st">${Object.entries(VL_STATUS).map(([k, [t]]) => `<option value="${k}" ${l.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>Handled by<select id="vl-owner"><option value="">No one yet</option>${staff.map(e => `<option value="${esc(e)}" ${l.owner === e ? 'selected' : ''}>${esc(userName(e))}${e === session ? ' (you)' : ''}</option>`).join('')}</select></label></div>
+    <div class="grid2"><label>Reached out on<input id="vl-on" type="date" value="${val('contacted_on')}"></label><label>Follow up on <span class="hint">(optional)</span><input id="vl-fu" type="date" value="${val('follow_up')}"></label></div>
+    <label>Notes <span class="hint">What they said, online or in person, what to bring</span><textarea id="vl-notes" rows="4" maxlength="4000">${val('notes')}</textarea></label>
+    <div class="err" id="vl-err"></div>
+    <div class="row" style="gap:8px"><button class="btn" type="submit">${isNew ? 'Add' : 'Save'}</button><button class="btn ghost" type="button" data-act="vl-cancel">Cancel</button></div>
+  </form>`;
+}
+function vlBody(office){
+  if (!Array.isArray(db.leads)) return '<div class="empty">The outreach list isn’t set up yet. An admin needs to run 126-class-outreach.sql in Supabase.</div>';
+  if (ui.vlEdit) return vlEditor(ui.vlEdit === 'new' ? null : vlById(ui.vlEdit), office);
+  const all = db.leads.filter(l => vlIsOffice(l) === office), f = ui.vl || (ui.vl = { f: 'all', mine: false, q: '' });
+  const pool = all.filter(l => !f.mine || l.owner === session);
+  const is = (l, k) => k === 'all' || (k === 'due' ? vlDue(l) : k === 'open' ? !l.owner : l.status === k);
+  const list = pool.filter(l => is(l, f.f)).sort((a, b) => (vlDue(b) ? 1 : 0) - (vlDue(a) ? 1 : 0) || (b.owner === session ? 1 : 0) - (a.owner === session ? 1 : 0) || a.name.localeCompare(b.name));
+  const owners = [...new Set(all.map(l => l.owner).filter(Boolean))].sort((a, b) => userName(a).localeCompare(userName(b))), keys = Object.keys(VL_STATUS);
+  const cnt = (who, k) => all.filter(l => (who === null ? !l.owner : l.owner === who) && l.status === k).length || '';
+  return `<div class="stack" style="gap:14px">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px">
+      <span class="muted">${office ? 'Advising offices, orientation, other clubs, and department offices that can pass the word along or introduce you to instructors.' : 'Instructors to ask for a few minutes in class.'} Claim a row before you reach out, so no one else contacts them too. Everyone sees changes right away.</span>
+      <button class="btn" data-act="vl-new">+ Add ${office ? 'an office or channel' : 'an instructor'}</button></div>
+    <div class="row" style="gap:6px" role="group" aria-label="Show">${[['all', 'All'], ['due', 'Time to follow up'], ['open', 'Not claimed'], ...Object.entries(VL_STATUS).map(([k, [t]]) => [k, t])].map(([k, t]) => `<button class="btn ${f.f === k ? '' : 'ghost '}small" data-act="vl-filter" data-f="${k}" aria-pressed="${f.f === k}">${t} (${pool.filter(l => is(l, k)).length})</button>`).join('')}</div>
+    <div class="row" style="gap:10px;align-items:center">
+      <input id="vl-q" type="search" placeholder="Search names, courses, departments, notes" value="${esc(f.q)}" style="flex:1;min-width:12rem">
+      <label class="check"><input type="checkbox" id="vl-mine" ${f.mine ? 'checked' : ''}> Only mine</label></div>
+    ${owners.length ? `<details><summary style="cursor:pointer">Progress by officer</summary><div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Officer</th>${keys.map(k => `<th>${VL_STATUS[k][0]}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+      ${[...owners, null].map(o => `<tr><td>${o ? esc(userName(o)) : '<span class="muted">Not claimed</span>'}</td>${keys.map(k => `<td>${cnt(o, k)}</td>`).join('')}<td>${all.filter(l => o === null ? !l.owner : l.owner === o).length}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    <div id="vl-list">${list.map(vlRow).join('') || `<div class="empty">${all.length ? 'Nothing matches.' : 'Nothing here yet.'}</div>`}</div>
+  </div>`;
+}
+function vlSearch(){ const q = ((ui.vl || {}).q || '').toLowerCase().trim(); document.querySelectorAll('#vl-list [data-find]').forEach(el => el.hidden = !!q && !el.dataset.find.includes(q)); }
+
 // A class visit's details in a popup, like an event's (from the calendar).
 function openVisit(id){
   const x = (db.visits || []).find(n => n.id === id); if (!x) return;
@@ -1819,7 +1896,7 @@ function syncReach(box){
   box.querySelector('[data-calltime]').hidden = pref !== 'call';
 }
 document.addEventListener('change', e => { if (e.target.name && /-pref$/.test(e.target.name)) syncReach(e.target.closest('[data-reach-box]')); });
-document.addEventListener('input', e => { if (e.target.id === 'ct-q'){ ui.ct.q = e.target.value; ctSearch(); } if (e.target.classList && e.target.classList.contains('pe-desc')) ui.dirtyForm = true; });
+document.addEventListener('input', e => { if (e.target.id === 'vl-q'){ ui.vl.q = e.target.value; vlSearch(); } if (e.target.id === 'ct-q'){ ui.ct.q = e.target.value; ctSearch(); } if (e.target.classList && e.target.classList.contains('pe-desc')) ui.dirtyForm = true; });
 // Emails, phone numbers, and LinkedIn links are checked when you leave the box (a message only clears once it's fixed).
 document.addEventListener('focusout', e => {
   const t = e.target; if (!t.dataset || !t.dataset.vcheck) return;
@@ -7744,6 +7821,10 @@ function viewOfficer(){
 
   else if (T === 'visits'){
     const staff = staffEmails(), ed = (db.visits || []).find(x => x.id === ui.visitEdit) || null, today = todayIso();
+    const vt = ['inst', 'offices'].includes(ui.visitTab) ? ui.visitTab : 'cal', from = !ed && ui.visitFrom ? vlById(ui.visitFrom) : null;
+    const nI = (db.leads || []).filter(l => !vlIsOffice(l)).length, nO = (db.leads || []).filter(vlIsOffice).length;
+    const vtabs = `<div class="seg-tabs" role="tablist" aria-label="Class visits" style="margin-bottom:16px">${[['cal', 'Visit calendar'], ['inst', 'Instructors to ask' + (nI ? ' (' + nI + ')' : '')], ['offices', 'Offices and channels' + (nO ? ' (' + nO + ')' : '')]]
+      .map(([k, l]) => `<button role="tab" aria-selected="${vt === k}" class="btn ${vt === k ? '' : 'ghost '}small" data-act="vtab" data-id="${k}">${l}</button>`).join('')}</div>`;
     const up = (db.visits || []).filter(x => x.date >= today), past = (db.visits || []).filter(x => x.date < today).reverse();
     const row = x => { const mine = x.officer === session, old = x.date < today;
       return `<div class="list-row"><div style="min-width:0"><div class="ev-title">${esc(x.course)} ${x.officer ? (mine ? '<span class="tag ok">Yours</span>' : '') : (old ? '<span class="tag">Nobody went</span>' : '<span class="tag warn">Open</span>')}</div>
@@ -7751,12 +7832,13 @@ function viewOfficer(){
         <div class="ev-sub">${x.officer ? 'Officer: ' + esc(userName(x.officer)) : (old ? '' : 'Nobody has claimed this yet')}${x.notes ? `${x.officer || !old ? ' · ' : ''}${esc(x.notes)}` : ''}</div></div>
         <div class="row" style="gap:6px">${old ? '' : !x.officer ? `<button class="btn small" data-act="visit-claim" data-id="${x.id}">Claim</button>` : mine ? `<button class="btn ghost small" data-act="visit-drop" data-id="${x.id}">Give up</button>` : ''}
           <button class="btn ghost small" data-act="visit-edit" data-id="${x.id}">Edit</button>${delBtn('cv-' + x.id, 'Delete', 'visit-del', x.id)}</div></div>`; };
-    body = `<div class="split">
+    body = vt !== 'cal' ? vtabs + vlBody(vt === 'offices') : vtabs + `<div class="split">
       <form class="panel stack" id="f-visit" data-id="${ed ? ed.id : ''}">
         <h3>${ed ? 'Edit class visit' : 'Add a class visit'}</h3>
-        <label>Class<input id="cv-course" required maxlength="120" placeholder="e.g. FIN 3100, Principles of Finance" value="${esc(ed ? ed.course : '')}"></label>
+        ${from ? `<div class="notice"><span>For <strong>${esc(from.name)}</strong>, who said yes. Saving this marks them Scheduled. <button class="btn ghost small" type="button" data-act="vl-visit-cancel">Not for them</button></span></div>` : ''}
+        <label>Class<input id="cv-course" required maxlength="120" placeholder="e.g. FIN 3100, Principles of Finance" value="${esc(ed ? ed.course : from ? from.courses : '')}"></label>
         <div class="grid2">
-          <label>Professor<input id="cv-prof" maxlength="80" placeholder="e.g. Dr. Smith" value="${esc(ed ? ed.professor : '')}"></label>
+          <label>Professor<input id="cv-prof" maxlength="80" placeholder="e.g. Dr. Smith" value="${esc(ed ? ed.professor : from ? from.name : '')}"></label>
           <label>Classroom<input id="cv-room" maxlength="60" placeholder="e.g. KB 205" value="${esc(ed ? ed.room : '')}"></label>
         </div>
         <label>Day<input id="cv-date" type="date" required value="${ed ? ed.date : ''}"></label>
@@ -10261,6 +10343,22 @@ document.addEventListener('click', async ev => {
       break; }
     case 'visit-all': closeModal(); ui.officerTab = 'visits'; if (route() !== 'officer') location.hash = 'officer/visits'; else { history.pushState(null, '', ui._hash = '#officer/visits'); render(); } window.scrollTo(0, 0); break;
     case 'visit-edit': ui.visitEdit = id; render(); window.scrollTo(0, 0); break;
+    case 'vtab': ui.visitTab = id; ui.vlEdit = null; ui.visitEdit = null; ui.visitFrom = null; if (ui.vl) ui.vl.q = ''; render(); break;
+    case 'vl-new': ui.vlEdit = 'new'; render(); window.scrollTo(0, 0); break;
+    case 'vl-edit': ui.vlEdit = id; render(); window.scrollTo(0, 0); break;
+    case 'vl-cancel': ui.vlEdit = null; ui.dirtyForm = false; render(); break;
+    case 'vl-filter': ui.vl.f = t.dataset.f; render(); vlSearch(); break;
+    case 'vl-claim': { const l = vlById(id); let res = '';
+      await act(async () => { res = must(await sb.rpc('claim_visit_lead', { p_id: id })); if (res === 'ok') await logChange('Claimed ' + l.name + ' for class visit outreach'); },
+        () => res === 'ok' ? 'It’s yours' : 'Another officer just claimed that one'); break; }
+    case 'vl-drop': await act(async () => must(await sb.from('visit_leads').update({ owner: null, updated_at: new Date().toISOString(), updated_by: session }).eq('id', id)), 'Released. Anyone can claim it now'); break;
+    case 'vl-touch': { const l = vlById(id);
+      if (l.owner && l.owner !== session && !confirm(`${userName(l.owner)} has ${l.name}. Mark it as reached out anyway?`)) break;
+      await act(async () => must(await sb.from('visit_leads').update({ status: 'sent', contacted_on: todayIso(), follow_up: null, owner: l.owner || session, updated_at: new Date().toISOString(), updated_by: session }).eq('id', id)), 'Noted. If there’s no reply in about a week, it’ll flag a follow-up.'); break; }
+    case 'vl-visit': ui.visitFrom = id; ui.visitTab = 'cal'; ui.visitEdit = null; render(); window.scrollTo(0, 0); break;
+    case 'vl-visit-cancel': ui.visitFrom = null; render(); break;
+    case 'vl-del': { const l = vlById(id);
+      await act(async () => { must(await sb.from('visit_leads').delete().eq('id', id)); await logChange('Removed ' + l.name + ' from the class visit outreach list'); }, 'Removed'); break; }
     case 'visit-cancel': ui.visitEdit = null; render(); break;
     case 'visit-claim': { const x = (db.visits || []).find(n => n.id === id); let taken = false;
       await act(async () => { const r = must(await sb.rpc('claim_class_visit', { p_id: id })); taken = r === 'taken';
@@ -10986,6 +11084,11 @@ document.addEventListener('change', async e => {
   if (id === 'avail-who'){ ui.availWho = e.target.value; ui.availPick = null; render(); }
   if (id === 'tk-mine'){ ui.tasksMine = e.target.checked; render(); }
   if (id === 'ct-mine'){ ui.ct.mine = e.target.checked; render(); }
+  if (id === 'vl-mine'){ ui.vl.mine = e.target.checked; render(); vlSearch(); }
+  if (e.target.classList && e.target.classList.contains('vl-status')){ const l = vlById(e.target.dataset.id), st = e.target.value; if (!l) return;
+    if (l.owner && l.owner !== session && !confirm(`${userName(l.owner)} has ${l.name}. Change the status anyway?`)){ e.target.value = l.status; return; }
+    await act(async () => must(await sb.from('visit_leads').update({ status: st, ...(st !== 'new' && !l.contacted_on ? { contacted_on: todayIso() } : {}), ...(st !== 'new' && !l.owner ? { owner: session } : {}), updated_at: new Date().toISOString(), updated_by: session }).eq('id', l.id)), 'Status saved');
+    vlSearch(); return; }
   if (e.target.classList && e.target.classList.contains('pe-desc')){ const r = await sb.from('planned_events').update({ descr: e.target.value.trim() }).eq('id', e.target.dataset.pe);
     if (r.error) toast(errMsg(r.error)); else { const pe = peById(e.target.dataset.pe); if (pe) pe.descr = e.target.value.trim(); ui.dirtyForm = false; toast('Description saved'); } }
   if (e.target.classList && e.target.classList.contains('ct-assign') && e.target.value){ const pe = peById(e.target.value);
@@ -11908,6 +12011,27 @@ async function handleSubmit(f, v, err){
     return;
   }
 
+  if (f.id === 'f-lead'){
+    const id = f.dataset.id, old = vlById(id), office = !!document.getElementById('vl-kind');
+    const row = { kind: office ? v('vl-kind') : 'instructor', name: v('vl-name'), department: v('vl-dept'), email: v('vl-email'), phone: v('vl-phone'), form_url: v('vl-form'), status: v('vl-st'), owner: v('vl-owner') || null,
+      contacted_on: v('vl-on') || null, follow_up: v('vl-fu') || null, notes: v('vl-notes'), ...(office ? { reaches: v('vl-reach'), ask: v('vl-ask') } : { courses: v('vl-courses'), sections: v('vl-sections') }),
+      updated_at: new Date().toISOString(), updated_by: session };
+    if (!row.name) return err('vl-err', 'Enter a name.');
+    if (row.form_url && !/^https?:\/\//i.test(row.form_url)) return err('vl-err', 'The message form link has to start with https://');
+    // Already on the list: say who has them, so two officers don't reach out to the same person.
+    const twin = vlTwin(row, old ? old.id : null);
+    if (twin) return err('vl-err', twin.owner && twin.owner !== session ? `${userName(twin.owner)} already has ${twin.name} (${VL_STATUS[twin.status][0]}). Check with them before reaching out.`
+      : `${twin.name} is already on the list${twin.owner ? ' under your name' : ' and nobody has claimed them yet. Claim that row instead'}.`);
+    const inCt = (db.contacts || []).find(c => (vlKey(c.name) === vlKey(row.name) || (/@/.test(row.email) && vlKey(c.email) === vlKey(row.email))) && ctOwners(c).some(e => e !== session));
+    await act(async () => {
+      const r = old ? await sb.from('visit_leads').update(row).eq('id', id) : await sb.from('visit_leads').insert(row);
+      if (r.error && /duplicate|unique/i.test(r.error.message || '')) throw new Error('Someone else just added ' + row.name + '. Reload the page to see their row.');
+      must(r); ui.vlEdit = null; ui.dirtyForm = false;
+      if (!old) await logChange('Added ' + row.name + ' to the class visit outreach list');
+    }, (old ? 'Saved' : 'Added') + (inCt ? `. Heads up: ${ctOwnText(ctOwners(inCt).filter(e => e !== session))} also has them in Contacts.` : ''));
+    return;
+  }
+
   if (f.id === 'f-visit'){
     const id = f.dataset.id, old = (db.visits || []).find(x => x.id === id);
     const row = { course: v('cv-course'), professor: v('cv-prof'), room: v('cv-room'), date: v('cv-date'), start_time: v('cv-start'), end_time: v('cv-end') || null, officer: v('cv-who') || null, notes: v('cv-notes') };
@@ -11920,6 +12044,9 @@ async function handleSubmit(f, v, err){
       const r = old ? await sb.from('class_visits').update(row).eq('id', id) : await sb.from('class_visits').insert(row);
       if (r.error && /class_visits/.test(r.error.message || '')) throw new Error('Class visits aren’t set up yet (run 116-class-visits.sql).');
       must(r); ui.visitEdit = null;
+      // Scheduled from an instructor who said yes: their row moves to Scheduled.
+      if (!old && ui.visitFrom && vlById(ui.visitFrom)) await sb.from('visit_leads').update({ status: 'scheduled', updated_at: new Date().toISOString(), updated_by: session }).eq('id', ui.visitFrom);
+      ui.visitFrom = null;
       await logChange(`${old ? 'Changed' : 'Added'} the class visit to ${row.course} on ${fmtDay(row.date)}`);
     }, old ? 'Visit saved' : 'Visit added');
   }
