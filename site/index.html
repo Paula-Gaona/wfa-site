@@ -1490,6 +1490,10 @@ function visitRow(x){
 const VL_STATUS = { new: ['Not contacted', ''], sent: ['Sent', 'soon'], follow_up: ['Follow-up needed', 'warn'], approved: ['Approved', 'ok'], scheduled: ['Scheduled', 'ok'], presented: ['Presented', 'ok'], declined: ['Declined', 'bad'] };
 const VL_OFFICE_KINDS = { channel: 'Student channel (advising, orientation, another club)', office: 'Department office' };
 const vlById = id => (db.leads || []).find(l => l.id === id);
+// Presidents, vice presidents, advisors, and admins can put another officer on a visit or an outreach row. Everyone
+// else can add themselves or leave it open. (The database checks this for visits too.)
+const canAssignVisits = () => myRole === 'admin' || ['president', 'vice_president', 'advisor'].includes((db.profiles[session] || {}).tier);
+const visitPeople = cur => canAssignVisits() ? [...new Set([...staffEmails(), cur].filter(Boolean))] : [...new Set([cur, session].filter(Boolean))];
 const vlIsOffice = l => l.kind !== 'instructor';
 const vlKey = x => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
 // Time to follow up: marked that way, a follow-up date that's here, or sent 6 days ago (about 4 school days) with no news.
@@ -1555,7 +1559,7 @@ function vlRow(l){
 }
 function vlEditor(l, office){
   const isNew = !l; l = l || { kind: office ? 'channel' : 'instructor', status: 'new', owner: session };
-  const staff = [...new Set([...staffEmails(), l.owner].filter(Boolean))], val = k => esc(l[k] || '');
+  const staff = visitPeople(l.owner), val = k => esc(l[k] || '');
   return `<form class="panel stack" id="f-lead" data-id="${isNew ? 'new' : l.id}" style="gap:12px;max-width:46rem" novalidate>
     <h3 style="margin:0">${isNew ? (office ? 'Add an office or channel' : 'Add an instructor') : 'Edit ' + esc(l.name)}</h3>
     ${office ? `<label>What it is<select id="vl-kind">${Object.entries(VL_OFFICE_KINDS).map(([k, t]) => `<option value="${k}" ${l.kind === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
@@ -7887,7 +7891,7 @@ function viewOfficer(){
           <label>Starts<input id="cv-start" type="time" required value="${ed ? String(ed.start_time).slice(0, 5) : ''}"></label>
           <label>Ends <span class="hint">Optional</span><input id="cv-end" type="time" value="${ed && ed.end_time ? String(ed.end_time).slice(0, 5) : ''}"></label>
         </div>
-        <label>Officer<select id="cv-who"><option value="">Open: any officer can claim it</option>${staff.map(e => `<option value="${esc(e)}" ${ed && ed.officer === e ? 'selected' : ''}>${esc(userName(e))}</option>`).join('')}</select></label>
+        <label>Officer${canAssignVisits() ? '' : ' <span class="hint">You can add yourself or leave it open. Presidents and vice presidents can assign other officers.</span>'}<select id="cv-who"><option value="">Open: any officer can claim it</option>${visitPeople(ed && ed.officer).map(e => `<option value="${esc(e)}" ${ed && ed.officer === e ? 'selected' : ''}>${esc(userName(e))}${e === session ? ' (you)' : ''}</option>`).join('')}</select></label>
         <label>Notes <span class="hint">Optional: what to say or bring</span><textarea id="cv-notes" maxlength="500" style="min-height:64px">${esc(ed ? ed.notes : '')}</textarea></label>
         <span class="hint">The officer gets a reminder the morning of the visit and again two hours before. If nobody has claimed it, every officer gets the reminder.</span>
         <div class="err" id="cv-err"></div>
@@ -12083,6 +12087,7 @@ async function handleSubmit(f, v, err){
       contacted_on: v('vl-on') || null, follow_up: v('vl-fu') || null, notes: v('vl-notes'), ...(office ? { reaches: v('vl-reach'), ask: v('vl-ask') } : { courses: v('vl-courses'), sections: v('vl-sections') }),
       updated_at: new Date().toISOString(), updated_by: session };
     if (!row.name) return err('vl-err', 'Enter a name.');
+    if (row.owner && row.owner !== session && row.owner !== (old && old.owner) && !canAssignVisits()) return err('vl-err', 'You can claim this yourself or leave it unclaimed. Presidents and vice presidents can assign other officers.');
     if (row.form_url && !/^https?:\/\//i.test(row.form_url)) return err('vl-err', 'The message form link has to start with https://');
     // Already on the list: say who has them, so two officers don't reach out to the same person.
     const twin = vlTwin(row, old ? old.id : null);
@@ -12103,6 +12108,7 @@ async function handleSubmit(f, v, err){
     const row = { course: v('cv-course'), professor: v('cv-prof'), room: v('cv-room'), date: v('cv-date'), start_time: v('cv-start'), end_time: v('cv-end') || null, officer: v('cv-who') || null, notes: v('cv-notes') };
     if (!row.course) return err('cv-err', 'Enter the class.');
     if (!row.date || !row.start_time) return err('cv-err', 'Pick the day and the start time.');
+    if (row.officer && row.officer !== session && row.officer !== (old && old.officer) && !canAssignVisits()) return err('cv-err', 'You can add yourself or leave it open. Presidents and vice presidents can assign other officers.');
     if (row.end_time && row.end_time <= row.start_time) return err('cv-err', 'The end time has to be after the start time.');
     // A new day or time: the reminders go out again.
     if (old && (old.date !== row.date || String(old.start_time).slice(0, 5) !== row.start_time)) Object.assign(row, { day_reminded_at: null, soon_reminded_at: null });

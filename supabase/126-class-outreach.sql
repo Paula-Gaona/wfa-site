@@ -94,6 +94,21 @@ end $$;
 revoke execute on function public.claim_visit_section(uuid, date) from public, anon;
 grant execute on function public.claim_visit_section(uuid, date) to authenticated;
 
+-- Only presidents, vice presidents, advisors, and admins can put another officer on a class visit. Everyone else
+-- can add themselves or leave it open. (Run from the SQL Editor, anything goes.)
+create or replace function public.class_visit_officer_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_leader() then return new; end if;
+  if new.officer is not null and lower(new.officer) <> lower(coalesce(public.jwt_email(), ''))
+     and (tg_op = 'INSERT' or new.officer is distinct from old.officer) then
+    raise exception 'You can add yourself to a class visit or leave it open. Presidents and vice presidents can assign other officers.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists class_visit_officer_guard on public.class_visits;
+create trigger class_visit_officer_guard before insert or update on public.class_visits for each row execute function public.class_visit_officer_guard();
+
 -- The fall 2026 workbook.
 
 insert into public.visit_leads (kind, name, email, form_url, phone, department, courses, sections, reaches, ask, status, owner, contacted_on, follow_up, notes, source_url) values
