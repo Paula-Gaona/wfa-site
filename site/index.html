@@ -1550,7 +1550,7 @@ function vlRow(l){
       ${!l.owner ? `<button class="btn small" data-act="vl-claim" data-id="${l.id}">Claim</button>` : mine ? `<button class="btn ghost small" data-act="vl-drop" data-id="${l.id}">Release</button>` : ''}
       <select class="vl-status" data-id="${l.id}" aria-label="Status for ${esc(l.name)}" style="width:auto;padding:4px 8px">${Object.entries(VL_STATUS).map(([k, [t]]) => `<option value="${k}" ${l.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       ${['new', 'sent', 'follow_up'].includes(l.status) ? `<button class="btn ghost small" data-act="vl-touch" data-id="${l.id}">Reached out today</button>` : ''}
-      ${l.kind === 'instructor' && ['approved', 'scheduled'].includes(l.status) ? `<button class="btn ghost small" data-act="vs-new" data-id="${l.id}">${secs.length ? 'Sections' : 'Add sections to visit'}</button>` : ''}
+      ${l.kind === 'instructor' && l.status !== 'declined' ? `<button class="btn ${l.status === 'approved' && !secs.length ? '' : 'ghost '}small" data-act="vs-new" data-id="${l.id}">${secs.length ? 'Sections (' + secs.length + ')' : 'They said yes: add sections'}</button>` : ''}
       <button class="btn ghost small" data-act="vl-edit" data-id="${l.id}">Edit</button>${delBtn('vl-' + l.id, 'Delete', 'vl-del', l.id)}</div></div>`;
 }
 function vlEditor(l, office){
@@ -7894,8 +7894,9 @@ function viewOfficer(){
         <div class="row" style="gap:8px"><button class="btn" type="submit">${ed ? 'Save changes' : 'Add visit'}</button>${ed ? '<button class="btn ghost" type="button" data-act="visit-cancel">Cancel</button>' : ''}</div>
       </form>
       <section class="stack">
-        ${needy.length ? `<div class="stack" style="gap:8px"><div class="section-head"><h3>Sections that need a visit</h3><span class="muted">${needy.length}</span></div>
-          <p class="hint" style="margin:0">These instructors said yes. Pick a day the class meets and claim it; it goes on your calendar.</p><div>${needy.map(x => vsCard(x, true)).join('')}</div></div>` : ''}
+        <div class="stack" style="gap:8px"><div class="section-head"><h3>Sections that need a visit</h3><span class="muted">${needy.length}</span></div>
+          <p class="hint" style="margin:0">When an instructor says yes, add each of their class sections from their row. Then any officer picks a day the class meets and claims it here. <button class="btn ghost small" data-act="vtab" data-id="inst">Go to instructors →</button></p>
+          <div>${needy.map(x => vsCard(x, true)).join('') || '<div class="empty">No sections are waiting for an officer.</div>'}</div></div>
         ${[['Open visits', up.filter(x => !x.officer), 'These need an officer, soonest first. Claim one to take it.', 'Every upcoming visit has an officer.'],
            ['Your visits', up.filter(x => x.officer === session), 'These also show on your <a href="#calendar">Calendar</a>.', 'You haven’t claimed any visits yet.'],
            ['Other officers’ visits', up.filter(x => x.officer && x.officer !== session), '', '']]
