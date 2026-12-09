@@ -47,6 +47,53 @@ end $$;
 revoke execute on function public.claim_visit_lead(uuid) from public, anon;
 grant execute on function public.claim_visit_lead(uuid) to authenticated;
 
+-- Sections: each class section an instructor said we can visit (the days and time it meets). An officer claims a
+-- section by picking one of its days, which makes the class visit. Other sections of the same instructor stay open.
+create table if not exists public.visit_sections (
+  id uuid primary key default gen_random_uuid(),
+  lead_id uuid not null references public.visit_leads(id) on delete cascade,
+  course text not null,                        -- 'MGMT 2340, section 003'
+  room text not null default '',
+  days int[] not null default '{}',            -- 1 = Monday ... 5 = Friday
+  start_time time not null,
+  end_time time,
+  from_date date,                              -- visits can happen from this day (null = any time)
+  until_date date,                             -- last day for a visit
+  notes text not null default '',
+  visit_id uuid references public.class_visits(id) on delete set null,   -- the visit, once an officer claims it
+  created_by text default public.jwt_email(),
+  created_at timestamptz not null default now()
+);
+alter table public.visit_sections enable row level security;
+drop policy if exists "officers manage visit sections" on public.visit_sections;
+create policy "officers manage visit sections" on public.visit_sections for all using (public.is_officer()) with check (public.is_officer());
+grant select, insert, update, delete on public.visit_sections to authenticated, service_role;
+
+-- Claim a section for one of the days it meets. Returns 'ok', 'taken' (someone got it first), 'date' (not a day it
+-- meets, or outside the instructor's dates), or 'gone'.
+create or replace function public.claim_visit_section(p_id uuid, p_date date) returns text
+language plpgsql security definer set search_path = public as $$
+declare me text := public.jwt_email(); s visit_sections; prof text; vid uuid;
+begin
+  if not public.is_officer() then return 'officers'; end if;
+  select * into s from visit_sections where id = p_id for update;
+  if s.id is null then return 'gone'; end if;
+  if s.visit_id is not null then return 'taken'; end if;
+  if p_date is null or p_date < (now() at time zone 'America/Denver')::date or not (extract(isodow from p_date)::int = any(s.days))
+     or (s.from_date is not null and p_date < s.from_date) or (s.until_date is not null and p_date > s.until_date) then return 'date'; end if;
+  select name into prof from visit_leads where id = s.lead_id;
+  insert into class_visits (course, professor, room, date, start_time, end_time, notes, officer, created_by)
+    values (left(s.course, 120), left(coalesce(prof, ''), 80), s.room, p_date, s.start_time, s.end_time, s.notes, me, me) returning id into vid;
+  update visit_sections set visit_id = vid where id = p_id;
+  -- Every section has an officer: the instructor is Scheduled.
+  if not exists (select 1 from visit_sections where lead_id = s.lead_id and visit_id is null) then
+    update visit_leads set status = 'scheduled', updated_by = me, updated_at = now() where id = s.lead_id and status in ('new', 'sent', 'follow_up', 'approved');
+  end if;
+  return 'ok';
+end $$;
+revoke execute on function public.claim_visit_section(uuid, date) from public, anon;
+grant execute on function public.claim_visit_section(uuid, date) to authenticated;
+
 -- The fall 2026 workbook.
 
 insert into public.visit_leads (kind, name, email, form_url, phone, department, courses, sections, reaches, ask, status, owner, contacted_on, follow_up, notes, source_url) values
