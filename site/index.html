@@ -1525,18 +1525,26 @@ function vsEditor(l){
   const have = vsOf(l.id);
   return `<div class="stack" style="gap:14px;max-width:46rem">
     ${have.length ? `<div class="stack" style="gap:6px"><div class="section-head"><h3 style="margin:0">${esc(l.name)}’s sections</h3><span class="muted">${have.length}</span></div><div>${have.map(x => vsCard(x, false)).join('')}</div></div>` : ''}
-    <form class="panel stack" id="f-section" data-id="${l.id}" style="gap:12px" novalidate>
-      <h3 style="margin:0">Add a section for ${esc(l.name)}</h3>
+    ${vsForm(l, have.length ? 'Done' : 'Cancel')}</div>`;
+}
+// The add-a-section form. From an instructor's row, l is that instructor. From the calendar tab there's no l: the
+// officer picks the instructor from the list or types a new name (a new name is added to the list as Approved).
+function vsForm(l, cancel){
+  const names = l ? [] : (db.leads || []).filter(x => x.kind === 'instructor').sort((a, b) => a.name.localeCompare(b.name));
+  return `<form class="panel stack" id="f-section" data-id="${l ? l.id : ''}" style="gap:12px" novalidate>
+      <h3 style="margin:0">${l ? 'Add a section for ' + esc(l.name) : 'Add a section to visit'}</h3>
       <span class="hint">One for each class section that should get its own visit. Enter the days and time it meets; whoever claims it picks which day to go. Claiming one section leaves the others open.</span>
-      <div class="grid2"><label>Class and section<input id="vs-course" maxlength="120" value="${esc(l.courses || '')}" placeholder="e.g. MGMT 2340, section 003"></label>
+      ${l ? '' : `<label>Instructor <span class="hint">Pick from the list, or type a new name</span><input id="vs-lead" list="vs-leads" maxlength="160" autocomplete="off" placeholder="Start typing a name"></label>
+        <datalist id="vs-leads">${names.map(x => `<option value="${esc(x.name)}">${esc(x.courses || '')}</option>`).join('')}</datalist>`}
+      <div class="grid2"><label>Class and section<input id="vs-course" maxlength="120" value="${esc(l ? l.courses || '' : '')}" placeholder="e.g. MGMT 2340, section 003"></label>
         <label>Classroom<input id="vs-room" maxlength="60" placeholder="e.g. KB 302"></label></div>
       <fieldset class="stack" style="gap:6px"><legend>Days it meets</legend><div class="row" style="gap:14px">${VS_DAYS.slice(1).map((d, i) => `<label class="check"><input type="checkbox" class="vs-day" value="${i + 1}"> ${d}</label>`).join('')}</div></fieldset>
       <div class="grid2"><label>Starts<input id="vs-start" type="time"></label><label>Ends <span class="hint">Optional</span><input id="vs-end" type="time"></label></div>
       <div class="grid2"><label>Visits can start on <span class="hint">Optional</span><input id="vs-from" type="date"></label><label>Last day for a visit <span class="hint">Optional</span><input id="vs-until" type="date"></label></div>
       <label>Notes <span class="hint">Optional: what the instructor said, like “last 10 minutes of class”</span><input id="vs-notes" maxlength="300"></label>
       <div class="err" id="vs-err"></div>
-      <div class="row" style="gap:8px"><button class="btn" type="submit">Add section</button><button class="btn ghost" type="button" data-act="vs-cancel">${have.length ? 'Done' : 'Cancel'}</button></div>
-    </form></div>`;
+      <div class="row" style="gap:8px"><button class="btn" type="submit">Add section</button>${cancel ? `<button class="btn ghost" type="button" data-act="vs-cancel">${cancel}</button>` : ''}</div>
+    </form>`;
 }
 function vlRow(l){
   const st = VL_STATUS[l.status] || VL_STATUS.new, mine = l.owner === session, due = vlDue(l), secs = l.kind === 'instructor' ? vsOf(l.id) : [], need = secs.filter(x => !vsVisit(x)).length;
@@ -7878,7 +7886,11 @@ function viewOfficer(){
         <div class="ev-sub">${x.officer ? 'Officer: ' + esc(userName(x.officer)) : (old ? '' : 'Nobody has claimed this yet')}${x.notes ? `${x.officer || !old ? ' · ' : ''}${esc(x.notes)}` : ''}</div></div>
         <div class="row" style="gap:6px">${old ? '' : !x.officer ? `<button class="btn small" data-act="visit-claim" data-id="${x.id}">Claim</button>` : mine ? `<button class="btn ghost small" data-act="visit-drop" data-id="${x.id}">Give up</button>` : ''}
           <button class="btn ghost small" data-act="visit-edit" data-id="${x.id}">Edit</button>${delBtn('cv-' + x.id, 'Delete', 'visit-del', x.id)}</div></div>`; };
+    const secForm = !ed && Array.isArray(db.leads) && ui.visitForm !== 'visit';
+    const formPick = ed || !Array.isArray(db.leads) ? '' : `<div class="seg-tabs" role="tablist" aria-label="What to add">${[['section', 'Add a section'], ['visit', 'Add a one-time visit']]
+      .map(([k, l]) => `<button role="tab" aria-selected="${secForm === (k === 'section')}" class="btn ${secForm === (k === 'section') ? '' : 'ghost '}small" data-act="vform" data-id="${k}">${l}</button>`).join('')}</div>`;
     body = vt !== 'cal' ? vtabs + vlBody(vt === 'offices') : vtabs + `<div class="split">
+      <div class="stack" style="gap:10px">${formPick}${secForm ? vsForm(null, '') : `
       <form class="panel stack" id="f-visit" data-id="${ed ? ed.id : ''}">
         <h3>${ed ? 'Edit class visit' : 'Add a class visit'}</h3>
         <label>Class<input id="cv-course" required maxlength="120" placeholder="e.g. FIN 3100, Principles of Finance" value="${esc(ed ? ed.course : '')}"></label>
@@ -7896,10 +7908,10 @@ function viewOfficer(){
         <span class="hint">The officer gets a reminder the morning of the visit and again two hours before. If nobody has claimed it, every officer gets the reminder.</span>
         <div class="err" id="cv-err"></div>
         <div class="row" style="gap:8px"><button class="btn" type="submit">${ed ? 'Save changes' : 'Add visit'}</button>${ed ? '<button class="btn ghost" type="button" data-act="visit-cancel">Cancel</button>' : ''}</div>
-      </form>
+      </form>`}</div>
       <section class="stack">
         <div class="stack" style="gap:8px"><div class="section-head"><h3>Sections that need a visit</h3><span class="muted">${needy.length}</span></div>
-          <p class="hint" style="margin:0">When an instructor says yes, add each of their class sections from their row. Then any officer picks a day the class meets and claims it here. <button class="btn ghost small" data-act="vtab" data-id="inst">Go to instructors →</button></p>
+          <p class="hint" style="margin:0">When an instructor says yes, add each of their class sections with “Add a section”. Then any officer picks a day the class meets and claims it here.</p>
           <div>${needy.map(x => vsCard(x, true)).join('') || '<div class="empty">No sections are waiting for an officer.</div>'}</div></div>
         ${[['Open visits', up.filter(x => !x.officer), 'These need an officer, soonest first. Claim one to take it.', 'Every upcoming visit has an officer.'],
            ['Your visits', up.filter(x => x.officer === session), 'These also show on your <a href="#calendar">Calendar</a>.', 'You haven’t claimed any visits yet.'],
@@ -10404,6 +10416,7 @@ document.addEventListener('click', async ev => {
       if (l.owner && l.owner !== session && !confirm(`${userName(l.owner)} has ${l.name}. Mark it as reached out anyway?`)) break;
       await act(async () => must(await sb.from('visit_leads').update({ status: 'sent', contacted_on: todayIso(), follow_up: null, owner: l.owner || session, updated_at: new Date().toISOString(), updated_by: session }).eq('id', id)), 'Noted. If there’s no reply in about a week, it’ll flag a follow-up.'); break; }
     case 'vs-new': ui.vsNew = id; ui.visitTab = 'inst'; render(); window.scrollTo(0, 0); break;
+    case 'vform': ui.visitForm = id; ui.dirtyForm = false; render(); break;
     case 'vs-cancel': ui.vsNew = null; ui.dirtyForm = false; render(); break;
     case 'vs-claim': { const x = (db.sections || []).find(n => n.id === id), day = (document.getElementById('vsd-' + id) || {}).value; if (!x || !day) break; let res = '';
       await act(async () => { res = must(await sb.rpc('claim_visit_section', { p_id: id, p_date: day })); if (res === 'ok') await logChange(`Claimed the class visit to ${x.course} on ${fmtDay(day)}`); },
@@ -12065,19 +12078,27 @@ async function handleSubmit(f, v, err){
   }
 
   if (f.id === 'f-section'){
-    const l = vlById(f.dataset.id), days = [...f.querySelectorAll('.vs-day:checked')].map(c => +c.value);
-    const row = { lead_id: l.id, course: v('vs-course'), room: v('vs-room'), days, start_time: v('vs-start'), end_time: v('vs-end') || null, from_date: v('vs-from') || null, until_date: v('vs-until') || null, notes: v('vs-notes') };
+    const days = [...f.querySelectorAll('.vs-day:checked')].map(c => +c.value), nm = f.dataset.id ? '' : v('vs-lead');
+    let l = f.dataset.id ? vlById(f.dataset.id) : (db.leads || []).find(x => vlKey(x.name) === vlKey(nm)) || null;
+    if (!f.dataset.id && !nm) return err('vs-err', 'Enter the instructor.');
+    if (l && l.kind !== 'instructor') return err('vs-err', l.name + ' is on the Offices and channels list, not an instructor.');
+    const row = { lead_id: l ? l.id : null, course: v('vs-course'), room: v('vs-room'), days, start_time: v('vs-start'), end_time: v('vs-end') || null, from_date: v('vs-from') || null, until_date: v('vs-until') || null, notes: v('vs-notes') };
     if (!row.course) return err('vs-err', 'Enter the class and section.');
     if (!days.length) return err('vs-err', 'Check the days it meets.');
     if (!row.start_time) return err('vs-err', 'Enter the time it starts.');
     if (row.end_time && row.end_time <= row.start_time) return err('vs-err', 'The end time has to be after the start time.');
     if (row.until_date && (row.until_date < todayIso() || (row.from_date && row.until_date < row.from_date))) return err('vs-err', 'The last day has to be in the future, and after the first day.');
     await act(async () => {
+      // A name that isn't on the list yet: add the instructor, already Approved.
+      if (!l){ l = { id: crypto.randomUUID(), kind: 'instructor', name: nm, courses: row.course, status: 'approved', owner: session, updated_at: new Date().toISOString(), updated_by: session };
+        const r = await sb.from('visit_leads').insert(l);
+        if (r.error && /duplicate|unique/i.test(r.error.message || '')) throw new Error('Someone else just added ' + nm + '. Reload the page and pick them from the list.');
+        must(r); row.lead_id = l.id; }
       must(await sb.from('visit_sections').insert(row));
       // A new section to visit: the instructor is Approved until every section has an officer.
       if (l.status !== 'approved') must(await sb.from('visit_leads').update({ status: 'approved', owner: l.owner || session, updated_at: new Date().toISOString(), updated_by: session }).eq('id', l.id));
       await logChange(`Added the section ${row.course} (${l.name}) to visit`);
-    }, 'Section added. Add another, or click Done.');
+    }, f.dataset.id ? 'Section added. Add another, or click Done.' : 'Section added. It’s under “Sections that need a visit”.');
     return;
   }
 
