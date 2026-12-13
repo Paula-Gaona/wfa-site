@@ -1534,6 +1534,7 @@ function vsCard(x, withLead){
 function vsEditor(l){
   const have = vsOf(l.id);
   return `<div class="stack" style="gap:14px;max-width:46rem">
+    <div><button class="btn ghost small" data-act="vs-cancel">← Back to the list</button></div>
     ${have.length ? `<div class="stack" style="gap:6px"><div class="section-head"><h3 style="margin:0">${esc(l.name)}’s sections</h3><span class="muted">${have.length}</span></div><div>${have.map(x => vsCard(x, false)).join('')}</div></div>` : ''}
     ${vsForm(l, have.length ? 'Done' : 'Cancel')}</div>`;
 }
@@ -1610,7 +1611,7 @@ function vmTplEditor(){
 function vmPane(l){
   const key = VM_TEMPLATES[ui.vlMailT] ? ui.vlMailT : vmPick(l), d = vmDraft(l, key), mails = (l.email || '').split(/[;,]\s*/).filter(e => /@/.test(e));
   const form = /^https?:\/\//i.test(l.form_url || '') ? l.form_url : '';
-  return `<div class="panel stack" style="gap:12px;max-width:46rem">
+  return `<div style="margin-bottom:10px"><button class="btn ghost small" data-act="vm-close">← Back to the list</button></div><div class="panel stack" style="gap:12px;max-width:46rem">
     <h3 style="margin:0">Email to ${esc(l.name)}</h3>
     <span class="hint">Edit anything below, then open it in Outlook to send it from your own account. Nothing is sent from the site. If Outlook asks you to sign in and then shows your inbox, come back here and click Open in Outlook again.</span>
     <label>Template<select id="vm-t">${Object.entries(VM_TEMPLATES).map(([k, [t]]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -1645,7 +1646,7 @@ function vlRow(l){
 function vlEditor(l, office){
   const isNew = !l; l = l || { kind: office ? 'channel' : 'instructor', status: 'new', owner: session };
   const staff = visitPeople(l.owner), val = k => esc(l[k] || '');
-  return `<form class="panel stack" id="f-lead" data-id="${isNew ? 'new' : l.id}" style="gap:12px;max-width:46rem" novalidate>
+  return `<div style="margin-bottom:10px"><button class="btn ghost small" type="button" data-act="vl-cancel">← Back to the list</button></div><form class="panel stack" id="f-lead" data-id="${isNew ? 'new' : l.id}" style="gap:12px;max-width:46rem" novalidate>
     <h3 style="margin:0">${isNew ? (office ? 'Add an office or channel' : 'Add an instructor') : 'Edit ' + esc(l.name)}</h3>
     ${office ? `<label>What it is<select id="vl-kind">${Object.entries(VL_OFFICE_KINDS).map(([k, t]) => `<option value="${k}" ${l.kind === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
     <div class="grid2"><label>${office ? 'Office, program, or person' : 'Instructor'}<input id="vl-name" maxlength="160" value="${val('name')}"></label>
@@ -10505,12 +10506,12 @@ document.addEventListener('click', async ev => {
     case 'visit-edit': ui.visitEdit = id; render(); window.scrollTo(0, 0); break;
     case 'vtab': ui.visitTab = id; ui.vlMail = null; ui.vlTpl = null; ui.vlEdit = null; ui.visitEdit = null; ui.vsNew = null; if (ui.vl) ui.vl.q = ''; render(); break;
     case 'vl-new': ui.vlEdit = 'new'; render(); window.scrollTo(0, 0); break;
-    case 'vl-edit': ui.vlEdit = id; render(); window.scrollTo(0, 0); break;
-    case 'vm-open': ui.vlMail = id; ui.vlMailT = null; render(); window.scrollTo(0, 0); break;
+    case 'vl-edit': ui.vlBackY = window.scrollY; ui.vlEdit = id; render(); window.scrollTo(0, 0); break;
+    case 'vm-open': ui.vlBackY = window.scrollY; ui.vlMail = id; ui.vlMailT = null; render(); window.scrollTo(0, 0); break;
     case 'vt-open': ui.vlTpl = id || 'early'; ui.dirtyForm = false; render(); window.scrollTo(0, 0); break;
     case 'vt-close': ui.vlTpl = null; ui.dirtyForm = false; render(); break;
     case 'vt-reset': await act(async () => { must(await sb.from('visit_templates').delete().eq('key', id)); await logChange('Reset the “' + VM_TEMPLATES[id][0] + '” outreach email to the original'); }, 'Back to the original wording'); break;
-    case 'vm-close': ui.vlMail = null; ui.dirtyForm = false; render(); break;
+    case 'vm-close': ui.vlMail = null; ui.dirtyForm = false; render(); vlSearch(); window.scrollTo(0, ui.vlBackY || 0); break;
     case 'vm-outlook': case 'vm-mailto': { const to = document.getElementById('vm-to').value.trim(), subj = document.getElementById('vm-subj').value.trim(), body = document.getElementById('vm-body').value;
       if (!/@/.test(to)){ toast('Add the instructor’s email first, or copy the message into their UVU message form'); break; }
       const enc = encodeURIComponent, list = to.split(/[;,]\s*/).filter(Boolean).join(a === 'vm-outlook' ? ';' : ',');
@@ -10518,7 +10519,7 @@ document.addEventListener('click', async ev => {
     case 'vm-copy': await copyText(document.getElementById('vm-body').value, 'Message copied'); break;
     case 'vm-sent': { const l = vlById(id); ui.vlMail = null; ui.dirtyForm = false;
       await act(async () => must(await sb.from('visit_leads').update({ status: 'sent', contacted_on: todayIso(), follow_up: null, owner: l.owner || session, updated_at: new Date().toISOString(), updated_by: session }).eq('id', id)), 'Noted. If there’s no reply in about a week, it’ll flag a follow-up.'); break; }
-    case 'vl-cancel': ui.vlEdit = null; ui.dirtyForm = false; render(); break;
+    case 'vl-cancel': ui.vlEdit = null; ui.dirtyForm = false; render(); vlSearch(); window.scrollTo(0, ui.vlBackY || 0); break;
     case 'vl-filter': ui.vl.f = t.dataset.f; render(); vlSearch(); break;
     case 'vl-claim': { const l = vlById(id); let res = '';
       await act(async () => { res = must(await sb.rpc('claim_visit_lead', { p_id: id })); if (res === 'ok') await logChange('Claimed ' + l.name + ' for class visit outreach'); },
@@ -10539,11 +10540,11 @@ document.addEventListener('click', async ev => {
       await act(async () => { must(await sb.from('visit_sections').update({ from_date: from || todayIso(), until_date: until || null }).in('id', ids)); await logChange(`Opened ${ids.length === 1 ? x.course : ids.length + ' sections'} for class visits`); },
         ids.length === 1 ? 'Open. Officers can claim it now' : ids.length + ' sections are open for officers'); break; }
     case 'vs-close': { await act(async () => must(await sb.from('visit_sections').update({ from_date: null, until_date: null }).eq('id', id)), 'Closed for now. Enter the new dates to open it again'); break; }
-    case 'vs-new': ui.vsNew = id; ui.visitTab = 'inst';   // from the calendar page, the sections editor lives on the Instructors page
+    case 'vs-new': ui.vlBackY = ui.officerTab === 'visits' ? 0 : window.scrollY; ui.vsNew = id; ui.visitTab = 'inst';   // from the calendar page, the sections editor lives on the Instructors page
       if (ui.officerTab === 'visits'){ ui.officerTab = 'outreach'; history.pushState(null, '', ui._hash = '#officer/outreach'); }
       render(); window.scrollTo(0, 0); break;
     case 'vform': ui.visitForm = id; ui.dirtyForm = false; render(); break;
-    case 'vs-cancel': ui.vsNew = null; ui.dirtyForm = false; render(); break;
+    case 'vs-cancel': ui.vsNew = null; ui.dirtyForm = false; render(); vlSearch(); window.scrollTo(0, ui.vlBackY || 0); break;
     case 'vs-claim': { const x = (db.sections || []).find(n => n.id === id), day = (document.getElementById('vsd-' + id) || {}).value; if (!x || !day) break; let res = '';
       await act(async () => { res = must(await sb.rpc('claim_visit_section', { p_id: id, p_date: day })); if (res === 'ok') await logChange(`Claimed the class visit to ${x.course} on ${fmtDay(day)}`); },
         () => res === 'ok' ? 'It’s yours. It’s on your calendar now' : res === 'taken' ? 'Another officer already claimed that section' : res === 'date' ? 'That day doesn’t work for this section. Pick another.' : res === 'wait' ? 'The instructor hasn’t said yes yet' : 'That section isn’t there anymore'); break; }
