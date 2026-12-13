@@ -2068,8 +2068,9 @@ function reachLine(x){
 // "would come back" contacts are suggested again next semester. Partner with us inquiries are added automatically.
 const CT_KINDS = { professional: 'Industry professional', firm: 'Firm', faculty: 'Faculty' };
 // What each kind of contact could do with us: the Partner with us choices for professionals and firms, and a faculty list.
-const FACULTY_WAYS = ['Collaborating on an event or project', 'Co-hosting an event with their class or department', 'Research or a project members could help with', 'Guest lecture or workshop', 'Speaking on a panel', 'Judging a case or stock pitch competition', 'Mentoring or advising members',
-  'Announcing WFA events in class', 'Extra credit for attending events', 'Introducing us to alumni or industry contacts', 'Helping with a competition team', 'Something else'];
+// Faculty are here for class visits and department support, not as guest speakers.
+const FACULTY_WAYS = ['A class visit from our officers', 'Announcing WFA events in class', 'Posting a Canvas announcement', 'Sharing a flyer or email with students', 'Extra credit for attending events', 'Introducing us to other instructors',
+  'Department support (rooms, funding, promotion)', 'Co-hosting an event with their class or department', 'Mentoring or advising members', 'Introducing us to alumni or industry contacts', 'Helping with a competition team', 'Something else'];
 const CT_WAYS = { professional: PRO_WAYS, firm: FIRM_WAYS, faculty: FACULTY_WAYS };
 // Labels that change with the kind: [professional, firm, faculty]
 const CT_LABELS = {
@@ -2253,19 +2254,24 @@ function contactsBody(){
   const n = k => db.contacts.filter(c => byStatus(c, k) && (!f.kind || c.kind === f.kind) && mineOk(c)).length;
   const nk = k => db.contacts.filter(c => (!k || c.kind === k) && byStatus(c, f.f) && mineOk(c)).length;
   const PLURAL = { professional: 'Industry professionals', firm: 'Firms', faculty: 'Faculty' };
-  // The instructors on the Instructors page are part of Contacts automatically: the same rows, shown here too.
-  const nInst = (db.leads || []).filter(l => l.kind === 'instructor').length, instOn = f.kind === 'instructors' && nInst;
-  const kindTabs = `<div class="seg-tabs" role="tablist" aria-label="Type of contact">${[['', 'All'], ...Object.entries(PLURAL)].map(([k, l]) => `<button role="tab" aria-selected="${f.kind === k}" class="btn ${f.kind === k ? '' : 'ghost '}small" data-act="ct-kind" data-id="${k}">${l} (${nk(k)})</button>`).join('')}${nInst ? `<button role="tab" aria-selected="${!!instOn}" class="btn ${instOn ? '' : 'ghost '}small" data-act="ct-kind" data-id="instructors">Class visit instructors (${nInst})</button>` : ''}</div>`;
-  if (instOn) return `<div class="stack" style="gap:16px">
-    <div class="row" style="justify-content:space-between;align-items:center;gap:10px"><span class="muted">The instructors officers are asking for class visits. This is the same list as the Instructors page, so a change in either place shows in both.</span><button class="btn ghost small" data-act="otab" data-tab="outreach">Open the Instructors page →</button></div>
-    ${kindTabs}<div>${vlBody(false)}</div></div>`;
+  // Faculty means class visits and department support, so the Faculty tab is the Instructors page's lists (the same
+  // rows, not a copy), plus any faculty added to Contacts by hand.
+  const hasLeads = Array.isArray(db.leads) && db.leads.length, nI = hasLeads ? db.leads.filter(l => !vlIsOffice(l)).length : 0, nO = hasLeads ? db.leads.filter(vlIsOffice).length : 0;
+  const nFacCt = db.contacts.filter(c => c.kind === 'faculty').length, nkAll = k => nk(k) + (k === 'faculty' ? nI + nO : 0);
+  const kindTabs = `<div class="seg-tabs" role="tablist" aria-label="Type of contact">${[['', 'All'], ...Object.entries(PLURAL)].map(([k, l]) => `<button role="tab" aria-selected="${f.kind === k}" class="btn ${f.kind === k ? '' : 'ghost '}small" data-act="ct-kind" data-id="${k}">${l} (${k ? nkAll(k) : nk(k) + nI + nO})</button>`).join('')}</div>`;
+  const fac = f.kind === 'faculty' && hasLeads ? (['offices', 'other'].includes(ui.ctFac) && (ui.ctFac !== 'other' || nFacCt) ? ui.ctFac : 'inst') : '';
+  const facTabs = fac ? `<div class="seg-tabs" role="tablist" aria-label="Faculty">${[['inst', `Instructors (${nI})`], ['offices', `Offices and channels (${nO})`], ...(nFacCt ? [['other', `Added by hand (${nFacCt})`]] : [])]
+    .map(([k, l]) => `<button role="tab" aria-selected="${fac === k}" class="btn ${fac === k ? '' : 'ghost '}small" data-act="ct-fac" data-id="${k}">${l}</button>`).join('')}</div>` : '';
+  if (fac && fac !== 'other') return `<div class="stack" style="gap:16px">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px"><span class="muted">Faculty are the instructors and offices we ask for class visits and department support. This is the same list as the Instructors page, so a change in either place shows in both.</span><button class="btn ghost small" data-act="otab" data-tab="outreach">Open the Instructors page →</button></div>
+    ${kindTabs}${facTabs}<div>${vlBody(fac === 'offices')}</div></div>`;
   const empty = `<div class="empty">${db.contacts.length ? 'No contacts match.' : 'No contacts yet. Add the people you plan to reach out to, and claim them so no one doubles up.'}</div>`;
   // Everyone: a section for each type. One type: just that list.
   const listHtml = !list.length ? empty : f.kind ? list.map(ctCard).join('')
     : Object.keys(CT_KINDS).map(k => { const l = list.filter(c => c.kind === k); return l.length ? `<section class="stack ct-group" style="gap:10px"><div class="section-head"><h3 style="margin:0">${PLURAL[k]}</h3><span class="muted">${l.length}</span></div>${l.map(ctCard).join('')}</section>` : ''; }).join('');
   return `<div class="stack" style="gap:16px">
     <div class="row" style="justify-content:space-between;align-items:center;gap:10px">
-      <span class="muted">Industry professionals, firms, and faculty: who’s handling each one and where it stands. Only officers can see this page. <button class="btn ghost small" data-act="proc-tab" data-id="speakers">How outreach works</button></span>
+      <span class="muted">Industry professionals and firms for events, and faculty for class visits and department support: who’s handling each one and where it stands. Only officers can see this page. <button class="btn ghost small" data-act="proc-tab" data-id="speakers">How outreach works</button></span>
       <button class="btn" data-act="ct-new">+ Add a contact</button>
     </div>
     <div class="row" style="gap:8px;align-items:center"><span class="hint">Each event leadership wants, who’s filling it, and who’s being considered:</span><button class="btn ghost small" data-act="otab" data-tab="eventplan">Semester plan →</button></div>
@@ -2273,7 +2279,7 @@ function contactsBody(){
       <div class="stack" style="gap:6px">${again.map(c => `<div class="panel row" style="justify-content:space-between;align-items:center;gap:8px;padding:10px 14px">
         <span><strong>${esc(c.name || c.org)}</strong>${c.org && c.name ? ' · ' + esc(c.org) : ''} <span class="hint">${esc(c.semester || '')}${c.confirmed_cat ? ': ' + ctCat(c.confirmed_cat) : ''}</span></span>
         <button class="btn ghost small" data-act="ct-again" data-id="${c.id}">Add to ${esc(sem || 'this semester')}</button></div>`).join('')}</div></section>` : ''}
-    ${kindTabs}
+    ${kindTabs}${facTabs}
     <div class="row" style="gap:8px;align-items:center">
       <span class="row" style="gap:6px" role="group" aria-label="Show">${[['open', 'In progress'], ...Object.entries(CT_STATUS).map(([k, [l]]) => [k, l]), ['all', 'All']].map(([k, l]) => `<button class="btn ${f.f === k ? '' : 'ghost '}small" data-act="ct-filter" data-f="${k}" aria-pressed="${f.f === k}">${l} (${n(k)})</button>`).join('')}</span>
     </div>
@@ -2282,8 +2288,8 @@ function contactsBody(){
       <label class="check"><input type="checkbox" id="ct-mine" ${f.mine ? 'checked' : ''}> Only mine</label>
     </div>
     <div class="stack" style="gap:${f.kind ? 10 : 22}px" id="ct-list">${listHtml}</div>
-    ${!f.kind && nInst ? `<section class="stack" style="gap:10px"><div class="section-head"><h3 style="margin:0">Class visit instructors</h3><span class="muted">${nInst}</span></div>
-      <div class="panel row" style="justify-content:space-between;align-items:center;gap:10px"><span>${nInst} instructors officers are asking for class visits${(db.leads || []).some(l => l.kind === 'instructor' && l.owner === session) ? `, ${(db.leads || []).filter(l => l.kind === 'instructor' && l.owner === session).length} of them yours` : ''}.</span><button class="btn ghost small" data-act="ct-kind" data-id="instructors">Show them</button></div></section>` : ''}
+    ${!f.kind && hasLeads ? `<section class="stack" style="gap:10px"><div class="section-head"><h3 style="margin:0">Faculty: instructors and offices</h3><span class="muted">${nI + nO}</span></div>
+      <div class="panel row" style="justify-content:space-between;align-items:center;gap:10px"><span>${nI} instructors and ${nO} offices and channels for class visits and department support${db.leads.some(l => l.owner === session) ? `, ${db.leads.filter(l => l.owner === session).length} of them yours` : ''}.</span><button class="btn ghost small" data-act="ct-kind" data-id="faculty">Show them</button></div></section>` : ''}
   </div>`;
 }
 function ctSearch(){
@@ -10328,6 +10334,7 @@ document.addEventListener('click', async ev => {
     case 'q-filter': ui.qFilter = t.dataset.f; render(); break;
     case 'reach-add': { const box = t.closest('[data-reach-box]'), lab = box.querySelector(`[data-reach="${id}"]`); lab.dataset.added = '1'; syncReach(box); lab.querySelector('input').focus(); break; }
     case 'ct-filter': ui.ct.f = t.dataset.f; render(); break;
+    case 'ct-fac': ui.ctFac = id; ui.vlMail = null; ui.vlTpl = null; ui.vlEdit = null; ui.vsNew = null; if (ui.vl) ui.vl.q = ''; render(); break;
     case 'ct-kind': ui.ct.kind = id || ''; ui.vlMail = null; ui.vlTpl = null; ui.vlEdit = null; ui.vsNew = null; render(); break;
     case 'ct-new': ui.ctEdit = 'new'; ui.ctWhen = new Set(); render(); window.scrollTo(0, 0); break;
     case 'ct-edit': { const c = ctById(id); ui.officerTab = 'contacts'; ui.ctEdit = id; ui.ctWhen = new Set(((c && c.availability) || {}).slots || []); render(); window.scrollTo(0, 0); break; }
