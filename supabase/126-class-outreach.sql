@@ -52,7 +52,8 @@ grant execute on function public.claim_visit_lead(uuid) to authenticated;
 create table if not exists public.visit_sections (
   id uuid primary key default gen_random_uuid(),
   lead_id uuid not null references public.visit_leads(id) on delete cascade,
-  course text not null,                        -- 'MGMT 2340, section 003'
+  course text not null,                        -- 'MGMT 2340' (the section number is optional)
+  num integer generated always as identity,    -- the site's own number for this section, shown as #12
   room text not null default '',
   days int[] not null default '{}',            -- 1 = Monday ... 5 = Friday
   start_time time not null,
@@ -83,7 +84,7 @@ begin
      or (s.from_date is not null and p_date < s.from_date) or (s.until_date is not null and p_date > s.until_date) then return 'date'; end if;
   select name into prof from visit_leads where id = s.lead_id;
   insert into class_visits (course, professor, room, date, start_time, end_time, notes, officer, created_by)
-    values (left(s.course, 120), left(coalesce(prof, ''), 80), s.room, p_date, s.start_time, s.end_time, s.notes, me, me) returning id into vid;
+    values (left(s.course, 110) || ' (#' || s.num || ')', left(coalesce(prof, ''), 80), s.room, p_date, s.start_time, s.end_time, s.notes, me, me) returning id into vid;
   update visit_sections set visit_id = vid where id = p_id;
   -- Every section has an officer: the instructor is Scheduled.
   if not exists (select 1 from visit_sections where lead_id = s.lead_id and visit_id is null) then
