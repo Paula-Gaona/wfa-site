@@ -159,7 +159,17 @@ Deno.serve(async (req) => {
     }
 
     // ---------- Officer invite ----------
-    if (me?.role !== 'admin') return json({ error: 'Only admins can add officers.' }, 403);
+    // Admins can add or change anyone. Faculty advisors can add officers in any branch, and presidents can add officers
+    // to their own branch. Those two can only ADD a new person: officer access (never admin), with the setup email.
+    const isAdmin = me?.role === 'admin';
+    let appoint: { tier: string; branch: string } | null = null;
+    if (!isAdmin) {
+      const no = 'Only admins, faculty advisors, and presidents can add officers.';
+      if (me?.role !== 'officer') return json({ error: no }, 403);
+      const { data: mine } = await admin.from('officer_profiles').select('tier, branch').eq('email', caller).maybeSingle();
+      if (mine?.tier !== 'advisor' && mine?.tier !== 'president') return json({ error: no }, 403);
+      appoint = { tier: mine.tier, branch: mine.branch || '' };
+    }
     const email = String(b.email || '').trim().toLowerCase();
     const first = String(b.first || '').trim(), last = String(b.last || '').trim();
     const role = b.role === 'admin' ? 'admin' : 'officer';
@@ -176,6 +186,16 @@ Deno.serve(async (req) => {
     if (!EMAIL_RE.test(email)) return json({ error: 'Enter a valid login email.' }, 400);
     if (!first || !last) return json({ error: 'Enter their first and last name.' }, 400);
     if ((mode === 'password' || mode === 'manual') && password.length < 8) return json({ error: 'Temporary password needs at least 8 characters.' }, 400);
+    if (appoint) {
+      if (b.role === 'admin') return json({ error: 'Only admins can make someone an admin.' }, 403);
+      const ranks = appoint.tier === 'advisor' ? ['officer', 'vice_president', 'president'] : ['officer', 'vice_president'];
+      if (!ranks.includes(tier)) return json({ error: appoint.tier === 'advisor' ? 'Faculty advisors can add officers, vice presidents, and presidents.' : 'Presidents can add officers and a vice president.' }, 403);
+      if (!branch) return json({ error: 'Choose a branch.' }, 400);
+      if (appoint.tier === 'president' && branch !== appoint.branch) return json({ error: 'Presidents can add officers to their own branch only.' }, 403);
+      if (mode !== 'invite') return json({ error: 'Only admins can set a password for someone.' }, 403);
+      const { data: already } = await admin.from('access_list').select('role').eq('email', email).maybeSingle();
+      if (already) return json({ error: 'That person is already an officer. Only admins can change or remove an officer.' }, 403);
+    }
 
     const acc = await admin.from('access_list').upsert({ email, role });
     if (acc.error) return json({ error: acc.error.message }, 400);
@@ -183,7 +203,7 @@ Deno.serve(async (req) => {
     const { data: existing } = await admin.from('members').select('id').eq('email', email).maybeSingle();
     let created = false;
     if (existing) {
-      await admin.from('members').update({ first, last }).eq('id', existing.id);
+      if (!appoint) await admin.from('members').update({ first, last }).eq('id', existing.id);   // only admins rename an existing member
       if (password) {
         const { error } = await admin.auth.admin.updateUserById(existing.id, { password, user_metadata: { must_change: true } });
         if (error) return json({ error: error.message }, 400);
@@ -203,7 +223,7 @@ Deno.serve(async (req) => {
     });
     if (prof.error) return json({ error: prof.error.message }, 400);
 
-    await log(`Gave ${email} ${role} access`);
+    await log(appoint ? `Appointed ${first} ${last} (${email}) as ${tier.replace('_', ' ')}${branch ? ' in ' + branch.replace('_', ' ') : ''}` : `Gave ${email} ${role} access`);
     if (created) await log(`Created an account for ${first} ${last}`);
     else if (password) await log(`Set a temporary password for ${email}`);
 

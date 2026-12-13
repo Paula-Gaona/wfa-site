@@ -1623,6 +1623,23 @@ function vmPane(l){
     <div class="row" style="gap:8px;flex-wrap:wrap">${['new', 'sent', 'follow_up'].includes(l.status) ? `<button class="btn ghost" data-act="vm-sent" data-id="${l.id}">I sent it: mark as reached out today</button>` : ''}<button class="btn ghost" data-act="vm-close">Back to the list</button>${canAssignVisits() ? `<button class="btn ghost" data-act="vt-open" data-id="${key}">Edit the standard wording</button>` : ''}</div>
   </div>`;
 }
+// Who can add officers: admins (anyone, on the Admin tab), faculty advisors (any branch), presidents (their own branch).
+// Advisors and presidents can only add someone new; changing or removing an officer stays with admins. The server checks this.
+const appointAs = () => myRole === 'admin' ? 'admin' : ['advisor', 'president'].includes((db.profiles[session] || {}).tier) ? db.profiles[session].tier : '';
+function appointForm(){
+  const as = appointAs(), mine = (db.profiles[session] || {}).branch || '', ranks = as === 'president' ? ['officer', 'vice_president'] : ['officer', 'vice_president', 'president'];
+  const branches = as === 'president' ? [[mine, BRANCHES[mine]]] : Object.entries(BRANCHES);
+  return `<form class="panel stack" id="f-appoint" style="gap:12px;max-width:40rem" novalidate>
+    <h3 style="margin:0">Appoint an officer</h3>
+    <span class="hint">${as === 'president' ? `You can add officers and a vice president to ${esc(BRANCHES[mine] || 'your branch')}.` : 'You can add officers, vice presidents, and presidents in any branch.'} They get an email with steps to set up their account. Changing or removing an officer is done by an admin.</span>
+    <div class="grid2"><label>First name<input id="ap-first" maxlength="60" autocomplete="off"></label><label>Last name<input id="ap-last" maxlength="60" autocomplete="off"></label></div>
+    <label>Email they’ll sign in with<input id="ap-email" type="email" maxlength="160" autocomplete="off" placeholder="e.g. 12345678@uvu.edu"></label>
+    <div class="grid2"><label>Branch<select id="ap-branch">${branches.length > 1 ? '<option value="">Choose a branch</option>' : ''}${branches.map(([k, l]) => `<option value="${k}">${esc(l || '')}</option>`).join('')}</select></label>
+      <label>Rank<select id="ap-tier">${ranks.map(k => `<option value="${k}">${esc(TIERS[k])}</option>`).join('')}</select></label></div>
+    <div class="err" id="ap-err"></div>
+    <div class="row" style="gap:8px"><button class="btn" type="submit">Appoint and send the setup email</button><button class="btn ghost" type="button" data-act="appoint-cancel">Cancel</button></div>
+  </form>`;
+}
 function vlRow(l){
   const st = VL_STATUS[l.status] || VL_STATUS.new, mine = l.owner === session, due = vlDue(l), secs = l.kind === 'instructor' ? vsOf(l.id) : [], need = secs.filter(x => !vsVisit(x) && vsReady(x)).length, waiting = secs.length && !secs.some(vsYes), undatedN = secs.filter(x => !vsVisit(x) && vsYes(x) && !vsReady(x)).length;
   const mail = /@/.test(l.email || '') ? l.email.split(/[;,]\s*/).filter(Boolean).map(e => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join(', ') : '';
@@ -7771,7 +7788,7 @@ function viewOfficer(){
   else if (T === 'eventplan'){ body = Array.isArray(db.contacts) ? `<div class="stack" style="gap:16px">
       <div class="row" style="justify-content:space-between;align-items:center;gap:10px"><span class="muted">The events the club is planning, and who’s confirmed or being considered for each. Click a name to open their contact.</span>
         <button class="btn ghost small" data-act="otab" data-tab="contacts">Contacts →</button></div>${ctPlanPanel()}</div>` : contactsBody(); }
-  else if (T === 'directory'){ body = `<p class="hint" style="margin:0 0 4px">Every officer, including honorary officers (who aren’t on the public <a href="#officers">Officers page</a>). Only officers can see this page and who the event leads are.</p>${officerSections(staffEmails(), true)}`; }
+  else if (T === 'directory'){ body = (ui.appoint && appointAs() ? appointForm() : appointAs() ? `<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn" data-act="appoint-new">+ Appoint an officer</button></div>` : '') + `<p class="hint" style="margin:0 0 4px">Every officer, including honorary officers (who aren’t on the public <a href="#officers">Officers page</a>). Only officers can see this page and who the event leads are.</p>${officerSections(staffEmails(), true)}`; }
 
   else if (T === 'surveys'){ body = surveysBody(); }
 
@@ -10506,6 +10523,8 @@ document.addEventListener('click', async ev => {
     case 'visit-edit': ui.visitEdit = id; render(); window.scrollTo(0, 0); break;
     case 'vtab': ui.visitTab = id; ui.vlMail = null; ui.vlTpl = null; ui.vlEdit = null; ui.visitEdit = null; ui.vsNew = null; if (ui.vl) ui.vl.q = ''; render(); break;
     case 'vl-new': ui.vlEdit = 'new'; render(); window.scrollTo(0, 0); break;
+    case 'appoint-new': ui.appoint = true; render(); window.scrollTo(0, 0); break;
+    case 'appoint-cancel': ui.appoint = false; ui.dirtyForm = false; render(); break;
     case 'vl-edit': ui.vlBackY = window.scrollY; ui.vlEdit = id; render(); window.scrollTo(0, 0); break;
     case 'vm-open': ui.vlBackY = window.scrollY; ui.vlMail = id; ui.vlMailT = null; render(); window.scrollTo(0, 0); break;
     case 'vt-open': ui.vlTpl = id || 'early'; ui.dirtyForm = false; render(); window.scrollTo(0, 0); break;
@@ -12203,6 +12222,22 @@ async function handleSubmit(f, v, err){
       }
       await logChange('Set the ' + sem + ' event plan'); ui.ctPlanEdit = false;
     }, stuck.length ? `Saved. Some ${stuck.join(' and ').toLowerCase()} events have people attached, so they weren’t removed. Move those people first.` : 'Plan saved');
+    return;
+  }
+
+  if (f.id === 'f-appoint'){
+    const first = v('ap-first'), last = v('ap-last'), email = v('ap-email').toLowerCase(), branch = v('ap-branch'), tier = v('ap-tier');
+    if (!first || !last) return err('ap-err', 'Enter their first and last name.');
+    if (!EMAIL_RE.test(email)) return err('ap-err', 'Enter a valid email.');
+    if (!branch) return err('ap-err', 'Choose a branch.');
+    if (roleOf(email) !== 'member') return err('ap-err', userName(email) + ' is already an officer. An admin can change their branch or rank.');
+    if (!confirm(`Appoint ${first} ${last} as ${TIERS[tier]} in ${BRANCHES[branch]}? They’ll get officer access and a setup email at ${email}.`)) return;
+    const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+    const { data, error } = await sb.functions.invoke('invite-officer', { body: { email, first, last, role: 'officer', title: buildTitle(tier, branch), tier, branch, mode: 'invite' } });
+    if (error){ let m = error.message; try { const j = await error.context.json(); m = j.error || m; } catch(_){}
+      btn.disabled = false; return err('ap-err', /Only admins can add officers/i.test(m) ? 'This isn’t switched on yet: the invite-officer function needs to be updated in Supabase.' : m); }
+    ui.appoint = false; ui.dirtyForm = false; await load(); render();
+    toast(data && data.warning ? data.warning : `${first} ${last} is now an officer. Setup email sent to ${email}`);
     return;
   }
 
