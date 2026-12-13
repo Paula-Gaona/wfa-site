@@ -958,13 +958,16 @@ async function load(){
   db.profiles = {}; db.adminEmails = []; db.officerEmails = [];
   (R.profiles || []).forEach(p => {
     const auto = buildTitle(p.tier, p.branch), custom = p.title && p.title !== auto ? p.title : '';   // older profiles saved the automatic title
-    db.profiles[p.email] = { name:p.name, title:custom || auto, customTitle:custom, rawTitle:p.title || '', bio:p.bio, contact:p.contact, hours:p.hours, linkedin:p.linkedin, signature:p.signature || '', tier:p.tier || 'officer', branch:p.branch || '', photo:p.photo || '', photoOriginal:p.photo_original || '', photoCrop:p.photo_crop || {}, majors:p.majors || [], minor:p.minor || '', canPublish:!!p.can_publish };
+    db.profiles[p.email] = { name:p.name, title:custom || auto, customTitle:custom, rawTitle:p.title || '', bio:p.bio, contact:p.contact, hours:p.hours, linkedin:p.linkedin, signature:p.signature || '', tier:p.tier || 'officer', branch:p.branch || '', photo:p.photo || '', photoOriginal:p.photo_original || '', photoCrop:p.photo_crop || {}, majors:p.majors || [], minor:p.minor || '', canPublish:!!p.can_publish, termStart:p.term_start || null, termEnd:p.term_end || null };
     (p.role === 'admin' ? db.adminEmails : db.officerEmails).push(p.email);
   });
   if (R.access){
     db.adminEmails = R.access.filter(a => a.role === 'admin').map(a => a.email);
     db.officerEmails = R.access.filter(a => a.role === 'officer').map(a => a.email);
   }
+  // An officer with a term (a faculty advisor) only counts while it's running: before it starts and after it ends they
+  // have no officer access (the database checks the same dates) and aren't listed. Admins still see them on the Admin tab.
+  db.termOut = db.officerEmails.filter(e => termState(e)); db.officerEmails = db.officerEmails.filter(e => !termState(e));
   db.users = (R.members || []).map(m => {
     const majors = (m.majors && m.majors.length) ? m.majors : (m.major ? [m.major] : []);
     return { id:m.id, uvuid:m.uvuid, first:m.first, last:m.last, majors, minor:m.minor || '', major:majors.join(' & '), email:m.email, joined:m.joined, interests:m.interests || [], year:m.year || '', jobFocus:m.job_focus || 'both', interestTop:m.interest_top || [], jobKinds:m.job_kinds || [], jobPlaces:m.job_places || [], lbPublic:m.lb_public !== false,
@@ -1080,6 +1083,9 @@ function me(){
   const meta = (authUser && authUser.user_metadata) || {};
   return db.users.find(u => u.email === session) || { uvuid:'', first: meta.first || session.split('@')[0], last: meta.last || '', major:'', email: session, joined: todayIso() };
 }
+// '' while in term (or no term set), 'soon' before it starts, 'over' after it ends.
+function termState(email){ const p = db.profiles[email] || {}, d = todayIso(); return p.termStart && p.termStart > d ? 'soon' : p.termEnd && p.termEnd < d ? 'over' : ''; }
+function termText(email){ const p = db.profiles[email] || {}, f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); return !p.termStart && !p.termEnd ? '' : p.termStart && p.termEnd ? `Term ${f(p.termStart)} to ${f(p.termEnd)}` : p.termStart ? `Term from ${f(p.termStart)}` : `Term until ${f(p.termEnd)}`; }
 function staffEmails(){ return [...db.adminEmails, ...db.officerEmails.filter(e => !db.adminEmails.includes(e))]; }
 function userName(email){
   if (!email) return '';
@@ -8290,7 +8296,7 @@ function viewAdmin(){
     const row = (email, list) => {
       const pr = db.profiles[email] || {}, hasAcct = db.users.some(u => u.email === email);
       return `<div class="list-row"><div><div class="ev-title">${esc(userName(email))} <span class="muted" style="font-weight:400">· ${esc(pr.title || 'Officer')}${pr.tier === 'honorary' ? ' (hidden from Officers page)' : ''}</span></div>
-        <div class="ev-sub" style="overflow-wrap:anywhere">${esc(email)}${hasAcct?'':' · no account yet'}</div></div>
+        <div class="ev-sub" style="overflow-wrap:anywhere">${esc(email)}${hasAcct?'':' · no account yet'}${termText(email) ? ' · ' + termText(email) : ''}</div></div>
         <div class="row" style="gap:6px"><button class="btn ghost small" data-act="edit-officer" data-id="${esc(email)}">Change role</button>${delBtn(list+'-'+email,'Remove','rm-access',email)}</div></div>`;
     };
     body = `<form class="row" id="f-semester" style="align-items:end"><label style="width:13.75rem">Current semester<input id="sem-name" value="${esc(db.settings.semester)}"></label><button class="btn ghost" type="submit">Save</button><span class="hint" style="padding-bottom:10px">Shown on the Officers page and leaderboard.</span></form>
@@ -8310,6 +8316,11 @@ function viewAdmin(){
           <label>Rank on Officers page<select id="of-tier">${Object.entries(TIERS).map(([k,l]) => `<option value="${k}" ${(p.tier || 'officer')===k?'selected':''}>${l}</option>`).join('')}</select></label>
           <label>Branch<select id="of-branch"><option value="">No branch</option>${Object.entries(BRANCHES).map(([k,l]) => `<option value="${k}" ${p.branch===k?'selected':''}>${l}</option>`).join('')}</select></label>
         </div>
+        <div class="grid2">
+          <label>Term starts <span class="hint">Optional</span><input type="date" id="of-tstart" value="${esc(p.termStart || '')}"></label>
+          <label>Term ends <span class="hint">Optional</span><input type="date" id="of-tend" value="${esc(p.termEnd || '')}"></label>
+        </div>
+        <span class="hint" style="margin-top:-8px">For faculty advisors who serve a set time. Officer access starts and stops on these dates on its own. Leave both empty for no limit.</span>
         <label>Custom title <span class="hint">Optional, like “Treasurer” or “Firm Outreach Officer.” Shown on the Officers page and around the site instead of the automatic title. Rank and branch still decide permissions and chats.</span>
           <input id="of-ctitle" maxlength="60" value="${esc(p.customTitle || '')}" placeholder="Leave blank to use: ${esc(buildTitle(p.tier || 'officer', p.branch || ''))}"></label>
         <label class="check"><input type="checkbox" id="of-publish" ${p.canPublish ? 'checked' : ''}> Can publish updates without approval</label>
@@ -8336,6 +8347,9 @@ function viewAdmin(){
         <div>${db.adminEmails.map(e => row(e,'admin')).join('')}</div>
         <div class="section-head"><h3>Officers</h3><span class="muted">${db.officerEmails.length}</span></div>
         <div>${db.officerEmails.map(e => row(e,'officer')).join('') || '<div class="empty">No officers yet.</div>'}</div>
+        ${(db.termOut || []).length ? `<div class="section-head" style="margin-top:14px"><h3>Not in term</h3><span class="muted">${db.termOut.length}</span></div>
+          <p class="hint" style="margin:0">Their term hasn’t started or has ended, so they have no officer access and aren’t on the Officers page. Remove anyone whose term is over.</p>
+          <div>${db.termOut.map(e => row(e,'term')).join('')}</div>` : ''}
       </section>
     </div>`;
   }
@@ -12486,6 +12500,9 @@ async function handleSubmit(f, v, err){
     if (pw && pw.length < 8) return err('of-err', 'Temporary password needs at least 8 characters.');
     if (contact && !EMAIL_RE.test(contact)) return err('of-err', 'Enter a valid contact email.');
     if (linkedin && !/^https?:\/\//i.test(linkedin)) return err('of-err', 'LinkedIn link must start with https://');
+    const term = { term_start: v('of-tstart') || null, term_end: v('of-tend') || null };
+    if (term.term_start && term.term_end && term.term_end < term.term_start) return err('of-err', 'The term has to end after it starts.');
+    if (email === session && (term.term_start > todayIso() || (term.term_end && term.term_end < todayIso()))) return err('of-err', 'Those dates would end your own access.');
 
     if (level === 'member'){
       await saveSchedFlag(email, false);
@@ -12506,6 +12523,7 @@ async function handleSubmit(f, v, err){
       }
       if (!['president', 'officer'].includes(tier)) await sb.from('officer_profiles').update({ tier }).eq('email', email);
       await sb.from('officer_profiles').update({ can_publish: canPub }).eq('email', email);
+      await sb.from('officer_profiles').update(term).eq('email', email);   // ignored until 130-officer-terms.sql is run
       await saveSchedFlag(email, isSched);
       ui.editOfficer = null; await load(); render();
       if (mode === 'manual') showModal(`<div class="modal-in"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3>Share this temporary password</h3></div>
@@ -12519,6 +12537,7 @@ async function handleSubmit(f, v, err){
     must(await sb.from('access_list').upsert({ email, role: level }));
     must(await sb.from('officer_profiles').upsert({ email, name: first + ' ' + last, title, tier, branch, contact, hours, linkedin, bio }));
     await sb.from('officer_profiles').update({ can_publish: canPub }).eq('email', email);   // ignored until 27-approvals.sql is run
+    await sb.from('officer_profiles').update(term).eq('email', email);   // ignored until 130-officer-terms.sql is run
     await saveSchedFlag(email, isSched);
     if (db.users.some(u => u.email === email)) await sb.from('members').update({ first, last }).eq('email', email);
     await logChange(before === level ? 'Edited officer profile for ' + email : 'Gave ' + email + ' ' + level + ' access');

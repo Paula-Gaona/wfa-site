@@ -166,8 +166,11 @@ Deno.serve(async (req) => {
     if (!isAdmin) {
       const no = 'Only admins, faculty advisors, and presidents can add officers.';
       if (me?.role !== 'officer') return json({ error: no }, 403);
-      const { data: mine } = await admin.from('officer_profiles').select('tier, branch').eq('email', caller).maybeSingle();
+      const { data: mine } = await admin.from('officer_profiles').select('*').eq('email', caller).maybeSingle();
       if (mine?.tier !== 'advisor' && mine?.tier !== 'president') return json({ error: no }, 403);
+      // A term that has not started or is over (130-officer-terms.sql) means no officer access.
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver' }).format(new Date());
+      if ((mine.term_start && mine.term_start > today) || (mine.term_end && mine.term_end < today)) return json({ error: no }, 403);
       appoint = { tier: mine.tier, branch: mine.branch || '' };
     }
     const email = String(b.email || '').trim().toLowerCase();
