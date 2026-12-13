@@ -1,7 +1,6 @@
 -- Professors an officer already worked with in Fall 2026 stay with that officer for spring.
 update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('RJ Mattei');
 update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Bunney Schmidt');
-update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Jeff Williams');
 update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Griffin Walker');
 update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Joel Helquist');
 update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Jacque Westover');
