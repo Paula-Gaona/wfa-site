@@ -452,7 +452,7 @@ Visit: Nov 3, 1:00Pm LA233, visitor: Sebastian', '', false),
   ('instructor', 'Ryan Schill', 'rschill@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', '', '', '', 'new', '10969441@uvu.edu', null, null, '', '', false),
   ('instructor', 'Bret Skousen', 'bret.skousen@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', 'Online: MKTG 3600 X01', '', '', 'new', '10969441@uvu.edu', null, null, '', '', false),
   ('instructor', 'Jordan Brandon', 'Jordan.Brandon@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', '', '', '', 'new', '10969441@uvu.edu', null, null, '', '', false),
-  ('instructor', 'Yunmei (Mei Kuang', 'Yunmei.Kuang@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', 'Online: MKTG 3600 X02, MKTG 3600 X03, MKTG 3600 X09', '', '', 'new', '10969441@uvu.edu', null, null, '', '', false),
+  ('instructor', 'Mei Kuang', 'Yunmei.Kuang@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', 'Online: MKTG 3600 X02, MKTG 3600 X03, MKTG 3600 X09', '', '', 'new', '10969441@uvu.edu', null, null, '', '', false),
   ('instructor', 'Jamie Linville', 'Jamie.Linville@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', 'Online: MKTG 3600 X05', '', '', 'new', '10969441@uvu.edu', null, null, '', '', false),
   ('instructor', 'Brigham Griffin', 'brighamg@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', 'Online: MKTG 3600 X07', '', '', 'new', '10969441@uvu.edu', null, null, '', '', true),
   ('instructor', 'Russ Warner', 'rwarner@uvu.edu', '', '', 'Woodbury School of Business', 'MKTG 3600', 'Online: MKTG 3600 X08', '', '', 'new', '10969441@uvu.edu', null, null, '', '', true)
@@ -571,7 +571,7 @@ select l.id, v.course, v.days::int[], v.st::time, v.en::time, v.notes from (valu
   ('Bret Skousen', 'MKTG 3600, section 007', '{4}', '13:00', '14:15', 'Principles of Marketing · CRN 36877 · part in person, part online'),
   ('Ian Gillespie', 'MKTG 3600, section 008', '{1,3}', '11:00', '11:50', 'Principles of Marketing · CRN 40828 · part in person, part online'),
   ('Jordan Brandon', 'MKTG 3600, section 009', '{4}', '11:30', '12:45', 'Principles of Marketing · CRN 40853 · part in person, part online'),
-  ('Yunmei (Mei Kuang', 'MKTG 3600, section 010', '{2}', '10:00', '11:15', 'Principles of Marketing · CRN 41602 · part in person, part online'),
+  ('Mei Kuang', 'MKTG 3600, section 010', '{2}', '10:00', '11:15', 'Principles of Marketing · CRN 41602 · part in person, part online'),
   ('Jamie Linville', 'MKTG 3600, section 011', '{2}', '13:00', '14:15', 'Principles of Marketing · CRN 41603 · part in person, part online')
 ) v(name, course, days, st, en, notes) join public.visit_leads l on lower(btrim(l.name)) = lower(v.name)
 where not exists (select 1 from public.visit_sections x where x.lead_id = l.id and x.course = v.course);
