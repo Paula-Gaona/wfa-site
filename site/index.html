@@ -784,7 +784,7 @@ function buildTitle(tier, branch){
 }
 // Officer tools, in groups (the menu shows the headings; the tab row puts a divider between groups).
 const OFFICER_GROUPS = [
-  ['To do', [['approvals','Approvals'],['questions','Questions'],['tasks','Tasks'],['visits','Class visits']]],
+  ['To do', [['approvals','Approvals'],['questions','Questions'],['tasks','Tasks'],['visits','Class visits'],['outreach','Instructors']]],
   ['Planning events', [['events','Events'],['contacts','Contacts'],['eventplan','Semester plan'],['plan','Get started with an event'],['guide','Event guides'],['availability','Availability']]],
   ['At the event', [['checkin','Check-in & attendance'],['qr','QR codes'],['surveys','Event surveys']]],
   ['Communications', [['announcements','Announcements'],['email','Email builder'],['forms','Survey builder'],['recaps','Recaps']]],
@@ -2253,6 +2253,12 @@ function contactsBody(){
   const n = k => db.contacts.filter(c => byStatus(c, k) && (!f.kind || c.kind === f.kind) && mineOk(c)).length;
   const nk = k => db.contacts.filter(c => (!k || c.kind === k) && byStatus(c, f.f) && mineOk(c)).length;
   const PLURAL = { professional: 'Industry professionals', firm: 'Firms', faculty: 'Faculty' };
+  // The instructors on the Instructors page are part of Contacts automatically: the same rows, shown here too.
+  const nInst = (db.leads || []).filter(l => l.kind === 'instructor').length, instOn = f.kind === 'instructors' && nInst;
+  const kindTabs = `<div class="seg-tabs" role="tablist" aria-label="Type of contact">${[['', 'All'], ...Object.entries(PLURAL)].map(([k, l]) => `<button role="tab" aria-selected="${f.kind === k}" class="btn ${f.kind === k ? '' : 'ghost '}small" data-act="ct-kind" data-id="${k}">${l} (${nk(k)})</button>`).join('')}${nInst ? `<button role="tab" aria-selected="${!!instOn}" class="btn ${instOn ? '' : 'ghost '}small" data-act="ct-kind" data-id="instructors">Class visit instructors (${nInst})</button>` : ''}</div>`;
+  if (instOn) return `<div class="stack" style="gap:16px">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px"><span class="muted">The instructors officers are asking for class visits. This is the same list as the Instructors page, so a change in either place shows in both.</span><button class="btn ghost small" data-act="otab" data-tab="outreach">Open the Instructors page →</button></div>
+    ${kindTabs}<div>${vlBody(false)}</div></div>`;
   const empty = `<div class="empty">${db.contacts.length ? 'No contacts match.' : 'No contacts yet. Add the people you plan to reach out to, and claim them so no one doubles up.'}</div>`;
   // Everyone: a section for each type. One type: just that list.
   const listHtml = !list.length ? empty : f.kind ? list.map(ctCard).join('')
@@ -2267,7 +2273,7 @@ function contactsBody(){
       <div class="stack" style="gap:6px">${again.map(c => `<div class="panel row" style="justify-content:space-between;align-items:center;gap:8px;padding:10px 14px">
         <span><strong>${esc(c.name || c.org)}</strong>${c.org && c.name ? ' · ' + esc(c.org) : ''} <span class="hint">${esc(c.semester || '')}${c.confirmed_cat ? ': ' + ctCat(c.confirmed_cat) : ''}</span></span>
         <button class="btn ghost small" data-act="ct-again" data-id="${c.id}">Add to ${esc(sem || 'this semester')}</button></div>`).join('')}</div></section>` : ''}
-    <div class="seg-tabs" role="tablist" aria-label="Type of contact">${[['', 'All'], ...Object.entries(PLURAL)].map(([k, l]) => `<button role="tab" aria-selected="${f.kind === k}" class="btn ${f.kind === k ? '' : 'ghost '}small" data-act="ct-kind" data-id="${k}">${l} (${nk(k)})</button>`).join('')}</div>
+    ${kindTabs}
     <div class="row" style="gap:8px;align-items:center">
       <span class="row" style="gap:6px" role="group" aria-label="Show">${[['open', 'In progress'], ...Object.entries(CT_STATUS).map(([k, [l]]) => [k, l]), ['all', 'All']].map(([k, l]) => `<button class="btn ${f.f === k ? '' : 'ghost '}small" data-act="ct-filter" data-f="${k}" aria-pressed="${f.f === k}">${l} (${n(k)})</button>`).join('')}</span>
     </div>
@@ -2276,6 +2282,8 @@ function contactsBody(){
       <label class="check"><input type="checkbox" id="ct-mine" ${f.mine ? 'checked' : ''}> Only mine</label>
     </div>
     <div class="stack" style="gap:${f.kind ? 10 : 22}px" id="ct-list">${listHtml}</div>
+    ${!f.kind && nInst ? `<section class="stack" style="gap:10px"><div class="section-head"><h3 style="margin:0">Class visit instructors</h3><span class="muted">${nInst}</span></div>
+      <div class="panel row" style="justify-content:space-between;align-items:center;gap:10px"><span>${nInst} instructors officers are asking for class visits${(db.leads || []).some(l => l.kind === 'instructor' && l.owner === session) ? `, ${(db.leads || []).filter(l => l.kind === 'instructor' && l.owner === session).length} of them yours` : ''}.</span><button class="btn ghost small" data-act="ct-kind" data-id="instructors">Show them</button></div></section>` : ''}
   </div>`;
 }
 function ctSearch(){
@@ -7952,12 +7960,18 @@ function viewOfficer(){
       </section></div>`;
   }
 
+  else if (T === 'outreach'){
+    // Who to ask for class visits: instructors, and the offices and student channels that can spread the word.
+    const vt = ui.visitTab === 'offices' ? 'offices' : 'inst', nI = (db.leads || []).filter(l => !vlIsOffice(l)).length, nO = (db.leads || []).filter(vlIsOffice).length;
+    body = `<div class="row" style="justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><span class="muted">The instructors each officer is asking for class visits, and where each one stands. Only officers can see this page.</span><button class="btn ghost small" data-act="otab" data-tab="visits">Class visits calendar →</button></div>
+      <div class="seg-tabs" role="tablist" aria-label="Who to ask" style="margin-bottom:16px">${[['inst', 'Instructors' + (nI ? ' (' + nI + ')' : '')], ['offices', 'Offices and channels' + (nO ? ' (' + nO + ')' : '')]]
+      .map(([k, l]) => `<button role="tab" aria-selected="${vt === k}" class="btn ${vt === k ? '' : 'ghost '}small" data-act="vtab" data-id="${k}">${l}</button>`).join('')}</div>` + vlBody(vt === 'offices');
+  }
+
   else if (T === 'visits'){
     const staff = staffEmails(), ed = (db.visits || []).find(x => x.id === ui.visitEdit) || null, today = todayIso();
-    const vt = ['inst', 'offices'].includes(ui.visitTab) ? ui.visitTab : 'cal', needy = vsOpen();
-    const nI = (db.leads || []).filter(l => !vlIsOffice(l)).length, nO = (db.leads || []).filter(vlIsOffice).length;
-    const vtabs = `<div class="seg-tabs" role="tablist" aria-label="Class visits" style="margin-bottom:16px">${[['cal', 'Visit calendar'], ['inst', 'Instructors to ask' + (nI ? ' (' + nI + ')' : '')], ['offices', 'Offices and channels' + (nO ? ' (' + nO + ')' : '')]]
-      .map(([k, l]) => `<button role="tab" aria-selected="${vt === k}" class="btn ${vt === k ? '' : 'ghost '}small" data-act="vtab" data-id="${k}">${l}</button>`).join('')}</div>`;
+    const vt = 'cal', needy = vsOpen();
+    const vtabs = `<div class="row" style="justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><span class="muted">Visits officers have claimed, and sections that are ready for one.</span><button class="btn ghost small" data-act="otab" data-tab="outreach">Instructors →</button></div>`;
     const up = (db.visits || []).filter(x => x.date >= today), past = (db.visits || []).filter(x => x.date < today).reverse();
     const row = x => { const mine = x.officer === session, old = x.date < today;
       return `<div class="list-row"><div style="min-width:0"><div class="ev-title">${esc(x.course)} ${x.officer ? (mine ? '<span class="tag ok">Yours</span>' : '') : (old ? '<span class="tag">Nobody went</span>' : '<span class="tag warn">Open</span>')}</div>
@@ -10314,7 +10328,7 @@ document.addEventListener('click', async ev => {
     case 'q-filter': ui.qFilter = t.dataset.f; render(); break;
     case 'reach-add': { const box = t.closest('[data-reach-box]'), lab = box.querySelector(`[data-reach="${id}"]`); lab.dataset.added = '1'; syncReach(box); lab.querySelector('input').focus(); break; }
     case 'ct-filter': ui.ct.f = t.dataset.f; render(); break;
-    case 'ct-kind': ui.ct.kind = id || ''; render(); break;
+    case 'ct-kind': ui.ct.kind = id || ''; ui.vlMail = null; ui.vlTpl = null; ui.vlEdit = null; ui.vsNew = null; render(); break;
     case 'ct-new': ui.ctEdit = 'new'; ui.ctWhen = new Set(); render(); window.scrollTo(0, 0); break;
     case 'ct-edit': { const c = ctById(id); ui.officerTab = 'contacts'; ui.ctEdit = id; ui.ctWhen = new Set(((c && c.availability) || {}).slots || []); render(); window.scrollTo(0, 0); break; }
     case 'ct-cancel': ui.ctEdit = null; ui.ctWhen = null; ui.dirtyForm = false; render(); break;
@@ -10518,7 +10532,9 @@ document.addEventListener('click', async ev => {
       await act(async () => { must(await sb.from('visit_sections').update({ from_date: from || todayIso(), until_date: until || null }).in('id', ids)); await logChange(`Opened ${ids.length === 1 ? x.course : ids.length + ' sections'} for class visits`); },
         ids.length === 1 ? 'Open. Officers can claim it now' : ids.length + ' sections are open for officers'); break; }
     case 'vs-close': { await act(async () => must(await sb.from('visit_sections').update({ from_date: null, until_date: null }).eq('id', id)), 'Closed for now. Enter the new dates to open it again'); break; }
-    case 'vs-new': ui.vsNew = id; ui.visitTab = 'inst'; render(); window.scrollTo(0, 0); break;
+    case 'vs-new': ui.vsNew = id; ui.visitTab = 'inst';   // from the calendar page, the sections editor lives on the Instructors page
+      if (ui.officerTab === 'visits'){ ui.officerTab = 'outreach'; history.pushState(null, '', ui._hash = '#officer/outreach'); }
+      render(); window.scrollTo(0, 0); break;
     case 'vform': ui.visitForm = id; ui.dirtyForm = false; render(); break;
     case 'vs-cancel': ui.vsNew = null; ui.dirtyForm = false; render(); break;
     case 'vs-claim': { const x = (db.sections || []).find(n => n.id === id), day = (document.getElementById('vsd-' + id) || {}).value; if (!x || !day) break; let res = '';
