@@ -1505,8 +1505,10 @@ function vlTwin(row, skipId){ const n = vlKey(row.name), e = vlKey(row.email); r
 const VS_DAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const vsOf = leadId => (db.sections || []).filter(x => x.lead_id === leadId).sort((a, b) => a.course.localeCompare(b.course));
 const vsVisit = x => x.visit_id ? (db.visits || []).find(v => v.id === x.visit_id) : null;
-// A section can be claimed once its instructor has said yes (Approved or later). Sections loaded ahead of time wait until then.
-const vsReady = x => ['approved', 'scheduled', 'presented'].includes((vlById(x.lead_id) || {}).status);
+// A section can be claimed once its instructor has said yes (Approved or later) and the visit dates are set.
+// Sections loaded ahead of time wait until then.
+const vsYes = x => ['approved', 'scheduled', 'presented'].includes((vlById(x.lead_id) || {}).status);
+const vsReady = x => vsYes(x) && !!(x.from_date || x.until_date);
 const vsOpen = () => (db.sections || []).filter(x => !vsVisit(x) && vsReady(x));
 const vsWhen = x => `${(x.days || []).slice().sort().map(d => VS_DAYS[d]).join('/')} ${fmtTime(String(x.start_time))}${x.end_time ? '–' + fmtTime(String(x.end_time)) : ''}`;
 // The next days a section meets (up to 8), inside the dates the instructor gave.
@@ -1516,10 +1518,14 @@ function vsDates(x){
   return out;
 }
 function vsCard(x, withLead){
-  const l = vlById(x.lead_id), v = vsVisit(x), ready = vsReady(x), dates = v || !ready ? [] : vsDates(x);
-  return `<div class="list-row"><div style="min-width:0"><div class="ev-title">${esc(x.course)}${x.num ? ` <span class="muted">#${x.num}</span>` : ''} ${v ? (v.officer ? `<span class="tag ok">${v.officer === session ? 'Yours' : esc(userName(v.officer))}</span>` : '<span class="tag warn">Open again</span>') : ready ? '<span class="tag warn">Needs an officer</span>' : '<span class="tag">Waiting on the instructor</span>'}</div>
+  const l = vlById(x.lead_id), v = vsVisit(x), ready = vsReady(x), dates = v || !ready ? [] : vsDates(x), undated = !v && vsYes(x) && !ready, sibs = undated ? vsOf(x.lead_id).filter(y => !vsVisit(y) && !vsReady(y)).length : 0;
+  return `<div class="list-row"><div style="min-width:0"><div class="ev-title">${esc(x.course)}${x.num ? ` <span class="muted">#${x.num}</span>` : ''} ${v ? (v.officer ? `<span class="tag ok">${v.officer === session ? 'Yours' : esc(userName(v.officer))}</span>` : '<span class="tag warn">Open again</span>') : ready ? '<span class="tag warn">Needs an officer</span>' : undated ? '<span class="tag warn">Needs dates</span>' : '<span class="tag">Waiting on the instructor</span>'}</div>
       <div class="ev-sub">${[withLead && l && esc(l.name), vsWhen(x), x.room && esc(x.room)].filter(Boolean).join(' · ')}</div>
-      ${v ? `<div class="ev-sub">Visit: ${visitWhen(v)}</div>` : ''}${x.notes ? `<div class="ev-sub">${esc(x.notes)}</div>` : ''}</div>
+      ${v ? `<div class="ev-sub">Visit: ${visitWhen(v)}</div>` : ''}${x.notes ? `<div class="ev-sub">${esc(x.notes)}</div>` : ''}
+      ${ready && !v ? `<div class="ev-sub">Visits ${x.from_date ? 'from ' + fmtDay(x.from_date) : ''}${x.until_date ? ' until ' + fmtDay(x.until_date) : ''} <button class="btn ghost small" data-act="vs-close" data-id="${x.id}">Change dates</button></div>` : ''}
+      ${undated ? `<div class="row" style="gap:8px;align-items:end;margin-top:6px;flex-wrap:wrap"><label style="margin:0">Visits can start on<input type="date" id="vsf-${x.id}" style="width:auto"></label><label style="margin:0">Last day <span class="hint">Optional</span><input type="date" id="vsu-${x.id}" style="width:auto"></label>
+        <button class="btn small" data-act="vs-open" data-id="${x.id}">Open for officers</button>${sibs > 1 ? `<button class="btn ghost small" data-act="vs-open-all" data-id="${x.id}">Open all ${sibs} with these dates</button>` : ''}</div>
+        <div class="hint">Officers can’t claim this until the instructor’s dates are in.</div>` : ''}</div>
     <div class="row" style="gap:6px;align-items:center">${v || !ready ? '' : dates.length ? `<select id="vsd-${x.id}" aria-label="Day to visit ${esc(x.course)}" style="width:auto;padding:4px 8px">${dates.map(d => `<option value="${d}">${fmtDay(d)}</option>`).join('')}</select><button class="btn small" data-act="vs-claim" data-id="${x.id}">Claim</button>` : '<span class="hint">No days left</span>'}
       ${delBtn('vs-' + x.id, 'Remove', 'vs-del', x.id)}</div></div>`;
 }
@@ -1542,14 +1548,14 @@ function vsForm(l, cancel){
         <label>Classroom<input id="vs-room" maxlength="60" placeholder="e.g. KB 302"></label></div>
       <fieldset class="stack" style="gap:6px"><legend>Days it meets</legend><div class="row" style="gap:14px">${VS_DAYS.slice(1).map((d, i) => `<label class="check"><input type="checkbox" class="vs-day" value="${i + 1}"> ${d}</label>`).join('')}</div></fieldset>
       <div class="grid2"><label>Starts<input id="vs-start" type="time"></label><label>Ends <span class="hint">Optional</span><input id="vs-end" type="time"></label></div>
-      <div class="grid2"><label>Visits can start on <span class="hint">Optional</span><input id="vs-from" type="date"></label><label>Last day for a visit <span class="hint">Optional</span><input id="vs-until" type="date"></label></div>
+      <div class="grid2"><label>Visits can start on <span class="hint">Leave empty if you don’t have dates yet</span><input id="vs-from" type="date" value="${todayIso()}"></label><label>Last day for a visit <span class="hint">Optional</span><input id="vs-until" type="date"></label></div>
       <label>Notes <span class="hint">Optional: what the instructor said, like “last 10 minutes of class”</span><input id="vs-notes" maxlength="300"></label>
       <div class="err" id="vs-err"></div>
       <div class="row" style="gap:8px"><button class="btn" type="submit">Add section</button>${cancel ? `<button class="btn ghost" type="button" data-act="vs-cancel">${cancel}</button>` : ''}</div>
     </form>`;
 }
 function vlRow(l){
-  const st = VL_STATUS[l.status] || VL_STATUS.new, mine = l.owner === session, due = vlDue(l), secs = l.kind === 'instructor' ? vsOf(l.id) : [], need = secs.filter(x => !vsVisit(x) && vsReady(x)).length, waiting = secs.length && !secs.some(vsReady);
+  const st = VL_STATUS[l.status] || VL_STATUS.new, mine = l.owner === session, due = vlDue(l), secs = l.kind === 'instructor' ? vsOf(l.id) : [], need = secs.filter(x => !vsVisit(x) && vsReady(x)).length, waiting = secs.length && !secs.some(vsYes), undatedN = secs.filter(x => !vsVisit(x) && vsYes(x) && !vsReady(x)).length;
   const mail = /@/.test(l.email || '') ? l.email.split(/[;,]\s*/).filter(Boolean).map(e => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join(', ') : '';
   const form = /^https?:\/\//i.test(l.form_url || '') ? `<a href="${esc(l.form_url)}" target="_blank" rel="noopener">UVU message form</a>` : '';
   return `<div class="list-row" style="align-items:start" data-find="${esc([l.name, l.department, l.courses, l.sections, l.email, l.notes, l.reaches, l.ask, l.owner ? userName(l.owner) : '', st[0]].join(' ').toLowerCase())}">
@@ -1559,7 +1565,7 @@ function vlRow(l){
       <div class="ev-sub">${[mail, form, l.phone && esc(l.phone)].filter(Boolean).join(' · ') || '<span class="warn-text">No email found yet</span>'}</div>
       <div class="ev-sub">${l.owner ? (mine ? 'You have this one' : 'Handled by <strong>' + esc(userName(l.owner)) + '</strong>') : '<span class="warn-text">Not claimed yet</span>'}${l.contacted_on ? ' · reached out ' + fmtDay(l.contacted_on) : ''}${l.follow_up && ['sent', 'follow_up'].includes(l.status) ? ' · follow up ' + fmtDay(l.follow_up) : ''}</div>
       ${l.sections || l.notes ? `<details><summary class="hint">${l.notes ? 'Notes' : 'Sections'}</summary>${l.sections ? `<p class="hint" style="margin:6px 0 0">${esc(l.sections)}</p>` : ''}${l.notes ? `<p style="white-space:pre-wrap;margin:6px 0 0">${esc(l.notes)}</p>` : ''}</details>` : ''}
-      ${secs.length ? `<details ${waiting ? '' : 'open'} style="margin-top:6px"><summary class="hint">${secs.length} ${secs.length === 1 ? 'section' : 'sections'}${waiting ? ' loaded: officers can claim them once the instructor says yes' : ''}</summary><div style="border-left:3px solid var(--line);padding-left:10px">${secs.map(x => vsCard(x, false)).join('')}</div></details>` : ''}</div>
+      ${secs.length ? `<details ${waiting ? '' : 'open'} style="margin-top:6px"><summary class="hint">${secs.length} ${secs.length === 1 ? 'section' : 'sections'}${waiting ? ' loaded: officers can claim them once the instructor says yes' : undatedN ? ': ' + undatedN + ' still ' + (undatedN === 1 ? 'needs' : 'need') + ' dates before officers can claim' : ''}</summary><div style="border-left:3px solid var(--line);padding-left:10px">${secs.map(x => vsCard(x, false)).join('')}</div></details>` : ''}</div>
     <div class="row" style="gap:6px;justify-content:flex-end;align-items:center">
       ${!l.owner ? `<button class="btn small" data-act="vl-claim" data-id="${l.id}">Claim</button>` : mine ? `<button class="btn ghost small" data-act="vl-drop" data-id="${l.id}">Release</button>` : ''}
       <select class="vl-status" data-id="${l.id}" aria-label="Status for ${esc(l.name)}" style="width:auto;padding:4px 8px">${Object.entries(VL_STATUS).map(([k, [t]]) => `<option value="${k}" ${l.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -1593,7 +1599,7 @@ function vlBody(office){
   if (!Array.isArray(db.leads)) return '<div class="empty">The outreach list isn’t set up yet. An admin needs to run 126-class-outreach.sql in Supabase.</div>';
   if (ui.vsNew && vlById(ui.vsNew)) return vsEditor(vlById(ui.vsNew));
   if (ui.vlEdit) return vlEditor(ui.vlEdit === 'new' ? null : vlById(ui.vlEdit), office);
-  const all = db.leads.filter(l => vlIsOffice(l) === office), f = ui.vl || (ui.vl = { f: 'all', mine: false, q: '' });
+  const all = db.leads.filter(l => vlIsOffice(l) === office), f = ui.vl || (ui.vl = { f: 'all', mine: db.leads.some(l => l.owner === session), q: '' });
   const pool = all.filter(l => !f.mine || l.owner === session);
   const is = (l, k) => k === 'all' || (k === 'due' ? vlDue(l) : k === 'open' ? !l.owner : l.status === k);
   const list = pool.filter(l => is(l, f.f)).sort((a, b) => (vlDue(b) ? 1 : 0) - (vlDue(a) ? 1 : 0) || (b.owner === session ? 1 : 0) - (a.owner === session ? 1 : 0) || a.name.localeCompare(b.name));
@@ -10420,7 +10426,15 @@ document.addEventListener('click', async ev => {
     case 'vl-yes': { const l = vlById(id), n = vsOf(id).length;
       if (l.owner && l.owner !== session && !confirm(`${userName(l.owner)} has ${l.name}. Mark them as approved anyway?`)) break;
       await act(async () => { must(await sb.from('visit_leads').update({ status: 'approved', contacted_on: l.contacted_on || todayIso(), owner: l.owner || session, updated_at: new Date().toISOString(), updated_by: session }).eq('id', id)); await logChange(`${l.name} approved class visits`); },
-        `Approved. ${n === 1 ? 'Their section is' : 'Their ' + n + ' sections are'} open for officers to claim. Remove any they didn’t agree to.`); break; }
+        `Approved. Add the dates to ${n === 1 ? 'their section' : 'their ' + n + ' sections'} to open ${n === 1 ? 'it' : 'them'} for officers. Remove any they didn’t agree to.`); break; }
+    case 'vs-open': case 'vs-open-all': { const x = (db.sections || []).find(n => n.id === id); if (!x) break;
+      const from = (document.getElementById('vsf-' + id) || {}).value || '', until = (document.getElementById('vsu-' + id) || {}).value || '';
+      if (!from && !until){ toast('Enter the day visits can start'); break; }
+      if (until && (until < todayIso() || (from && until < from))){ toast('The last day has to be in the future, and after the first day'); break; }
+      const ids = t.dataset.act === 'vs-open' ? [id] : vsOf(x.lead_id).filter(y => !vsVisit(y) && !vsReady(y)).map(y => y.id);
+      await act(async () => { must(await sb.from('visit_sections').update({ from_date: from || todayIso(), until_date: until || null }).in('id', ids)); await logChange(`Opened ${ids.length === 1 ? x.course : ids.length + ' sections'} for class visits`); },
+        ids.length === 1 ? 'Open. Officers can claim it now' : ids.length + ' sections are open for officers'); break; }
+    case 'vs-close': { await act(async () => must(await sb.from('visit_sections').update({ from_date: null, until_date: null }).eq('id', id)), 'Closed for now. Enter the new dates to open it again'); break; }
     case 'vs-new': ui.vsNew = id; ui.visitTab = 'inst'; render(); window.scrollTo(0, 0); break;
     case 'vform': ui.visitForm = id; ui.dirtyForm = false; render(); break;
     case 'vs-cancel': ui.vsNew = null; ui.dirtyForm = false; render(); break;

@@ -1,0 +1,27 @@
+-- Professors an officer already worked with in Fall 2026 stay with that officer for spring.
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('RJ Mattei');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Bunney Schmidt');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Jeff Williams');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Griffin Walker');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Joel Helquist');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Jacque Westover');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Lynn Adams');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Emmanuel Amartey');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Zach Wilde');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Joseph Turley');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Ash Rowland');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Moh El Saidi');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Yang Huo');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Daniel Hu');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Sam Lentz');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Mike Jay');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Andrew Moleff');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Gregory Smith');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('David Jimenez');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Mark Acor');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Victor Fong');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Dr. Amir Kia');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Dr. Gary Wixom');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('John Pilkinton');
+update public.visit_leads set owner = 'purcelljax@gmail.com', updated_at = now() where lower(btrim(name)) = lower('Mark Seastrand');
+update public.visit_leads set owner = '10891098@uvu.edu', updated_at = now() where lower(btrim(name)) = lower('Dr. Rachel Bi');
