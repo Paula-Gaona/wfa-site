@@ -912,6 +912,7 @@ async function load(){
     visits: off && t('class_visits'),
     leads: off && t('visit_leads'),
     sections: off && t('visit_sections'),
+    vtpl: off && t('visit_templates'),
     linkClicks: off && t('event_link_clicks'),
     rolePresets: off && sb.from('role_presets').select('roles').eq('id', 1).maybeSingle(),
     caseBoard: signed && sb.rpc('case_board'),
@@ -1001,6 +1002,7 @@ async function load(){
   db.rolePresets = R.rolePresets && Array.isArray(R.rolePresets.roles) ? R.rolePresets.roles : null;
   db.claims = Array.isArray(R.claims) ? R.claims : [];
   db.linkClicks = Array.isArray(R.linkClicks) ? R.linkClicks : [];
+  db.vtpl = Object.fromEntries((Array.isArray(R.vtpl) ? R.vtpl : []).map(x => [x.key, x]));   // leadership's own wording for the outreach emails
   db.sections = Array.isArray(R.sections) ? R.sections : [];   // each class section an instructor said we can visit
   db.leads = Array.isArray(R.leads) ? R.leads : null;   // instructors and offices to ask about class visits (126-class-outreach.sql)
   db.visits = (Array.isArray(R.visits) ? R.visits : []).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
@@ -1555,17 +1557,18 @@ function vsForm(l, cancel){
     </form>`;
 }
 // ---- Outreach email templates: one for each kind of class. The officer edits the draft, then opens it in Outlook. ----
-const VM_INTRO = 'My name is [Name], an officer for the Wolverine Finance Association. Our goal is to help students explore careers in finance, connect with industry professionals, grow professionally, find internships, and graduate with a clearer sense of direction and full-time opportunities.';
-const VM_ASK = 'Would you be open to having one of our officers stop by your classes for a quick 5-minute introduction to WFA during the first few weeks of Spring semester? If so, could you share the days, times, and sections of the classes you\u2019d be comfortable with us visiting?\n\nWe\u2019re happy to work around your schedule and will keep it brief to minimize any disruption. If an in-class visit doesn\u2019t work, we\u2019d also be grateful if you could share a short announcement or flyer with your students instead.\n\nThank you for considering this. I look forward to hearing from you!';
+const VM_HI = 'Hi Professor [Professor],\n\n', VM_BYE = '\n\nBest,\n\n[Name]\n[Title]\nWolverine Finance Association';
+const VM_INTRO = VM_HI + 'My name is [Name], an officer for the Wolverine Finance Association. Our goal is to help students explore careers in finance, connect with industry professionals, grow professionally, find internships, and graduate with a clearer sense of direction and full-time opportunities.';
+const VM_ASK = 'Would you be open to having one of our officers stop by your classes for a quick 5-minute introduction to WFA during the first few weeks of Spring semester? If so, could you share the days, times, and sections of the classes you\u2019d be comfortable with us visiting?\n\nWe\u2019re happy to work around your schedule and will keep it brief to minimize any disruption. If an in-class visit doesn\u2019t work, we\u2019d also be grateful if you could share a short announcement or flyer with your students instead.\n\nThank you for considering this. I look forward to hearing from you!' + VM_BYE;
 const VM_TEMPLATES = {
   early: ['Early business classes', 'Wolverine Finance Association: a 5-minute class visit?',
     VM_INTRO + '\n\nSince most WSB students don\u2019t take their first finance class until junior year, we\u2019re visiting earlier business core courses so we can reach students sooner in their academic journey. [Class] seemed like a great fit.\n\n' + VM_ASK],
   later: ['Later business classes', 'Wolverine Finance Association: a 5-minute class visit?',
     VM_INTRO + '\n\nStudents in [Class] are at the point where internship and full-time recruiting starts to matter, and many of them are deciding which direction to take their degree. We\u2019d like to make sure they know about the speakers, firm visits, and job postings available to them through WFA before they graduate.\n\n' + VM_ASK],
   other: ['Non-business classes', 'Wolverine Finance Association: a 5-minute class visit?',
-    'My name is [Name], an officer for the Wolverine Finance Association, a student club at UVU. Our goal is to help students explore careers in finance, connect with industry professionals, grow professionally, and find internships. We\u2019re open to every major, and no finance background is needed.\n\nMany students don\u2019t find out what a career in finance looks like until late in their degree, and some never consider it because they haven\u2019t declared a business major. We\u2019re visiting general education courses like [Class] to reach students early, while they\u2019re still exploring their options.\n\n' + VM_ASK],
+    VM_HI + 'My name is [Name], an officer for the Wolverine Finance Association, a student club at UVU. Our goal is to help students explore careers in finance, connect with industry professionals, grow professionally, and find internships. We\u2019re open to every major, and no finance background is needed.\n\nMany students don\u2019t find out what a career in finance looks like until late in their degree, and some never consider it because they haven\u2019t declared a business major. We\u2019re visiting general education courses like [Class] to reach students early, while they\u2019re still exploring their options.\n\n' + VM_ASK],
   online: ['Online classes: Canvas announcement', 'Wolverine Finance Association: an announcement for your students?',
-    VM_INTRO + '\n\nWe\u2019re reaching out to instructors of business core courses so students hear about WFA early in their degree. Since [Class] meets online, we can\u2019t stop by in person, so we\u2019d like to ask for your help reaching your students another way.\n\nWould you be willing to post a short Canvas announcement about WFA during the first few weeks of Spring semester? We can send you the text and a flyer, ready to post, so it takes almost none of your time.\n\nThank you for considering this. I look forward to hearing from you!']
+    VM_INTRO + '\n\nWe\u2019re reaching out to instructors of business core courses so students hear about WFA early in their degree. Since [Class] meets online, we can\u2019t stop by in person, so we\u2019d like to ask for your help reaching your students another way.\n\nWould you be willing to post a short Canvas announcement about WFA during the first few weeks of Spring semester? We can send you the text and a flyer, ready to post, so it takes almost none of your time.\n\nThank you for considering this. I look forward to hearing from you!' + VM_BYE]
 };
 const VM_BUSINESS = ['ACC', 'FIN', 'MGMT', 'MKTG', 'ECON', 'ENTR', 'BUS', 'LEGL', 'HM', 'IM'];
 // Which template fits: online-only instructors get the Canvas one; otherwise it goes by the first class on the row.
@@ -1574,11 +1577,27 @@ function vmPick(l){
   const m = /([A-Z]{2,5})\s*(\d{4})/.exec(l.courses || ''); if (!m) return 'early';
   return !VM_BUSINESS.includes(m[1]) ? 'other' : +m[2] >= 3000 ? 'later' : 'early';
 }
+// The standard wording: leadership's saved version if there is one, otherwise the built-in text.
+function vmText(key){ const o = (db.vtpl || {})[key] || {}; return { subject: o.subject || VM_TEMPLATES[key][1], body: o.body || VM_TEMPLATES[key][2], custom: !!(o.subject || o.body) }; }
 function vmDraft(l, key){
-  const [, subj, body] = VM_TEMPLATES[key], last = l.name.replace(/^(Dr|Prof|Professor)\.?\s+/i, '').trim().split(/\s+/).pop();
+  const { subject: subj, body } = vmText(key), last = l.name.replace(/^(Dr|Prof|Professor)\.?\s+/i, '').trim().split(/\s+/).pop();
   const cls = (l.courses || '').split(/,\s*/).filter(Boolean), clsText = cls.length > 1 ? cls.slice(0, -1).join(', ') + ' and ' + cls[cls.length - 1] : cls[0] || 'your class';
   const title = (db.profiles[session] || {}).title || '';
-  return { subject: subj, body: `Hi Professor ${last},\n\n${body.replace('[Name]', userName(session)).replace(/\[Class\]/g, clsText)}\n\nBest,\n\n${userName(session)}${title ? '\n' + title : ''}\nWolverine Finance Association` };
+  const fill = t => t.replace(/\[Professor\]/g, last).replace(/\[Name\]/g, userName(session)).replace(/\[Class\]/g, clsText).replace(/\n?\[Title\]/g, title ? '\n' + title : '');
+  return { subject: fill(subj), body: fill(body) };
+}
+// Leadership edits the standard wording here. [Professor], [Class], [Name], and [Title] are filled in for each email.
+function vmTplEditor(){
+  const key = VM_TEMPLATES[ui.vlTpl] ? ui.vlTpl : 'early', t = vmText(key);
+  return `<form class="panel stack" id="f-vtpl" data-id="${key}" style="gap:12px;max-width:46rem" novalidate>
+    <h3 style="margin:0">Standard wording for outreach emails</h3>
+    <span class="hint">This is what every officer starts from. These fill in on their own for each email: <strong>[Professor]</strong> (last name), <strong>[Class]</strong>, <strong>[Name]</strong> (the officer), and <strong>[Title]</strong> (the officer’s title).</span>
+    <label>Template<select id="vt-key">${Object.entries(VM_TEMPLATES).map(([k, [n]]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${n}${vmText(k).custom ? ' (edited)' : ''}</option>`).join('')}</select></label>
+    <label>Subject<input id="vt-subj" maxlength="200" value="${esc(t.subject)}"></label>
+    <label>Message<textarea id="vt-body" rows="20" maxlength="6000" style="min-height:26rem">${esc(t.body)}</textarea></label>
+    <div class="err" id="vt-err"></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="submit">Save wording</button>${t.custom ? `<button class="btn ghost" type="button" data-act="vt-reset" data-id="${key}">Go back to the original</button>` : ''}<button class="btn ghost" type="button" data-act="vt-close">Done</button></div>
+  </form>`;
 }
 function vmPane(l){
   const key = VM_TEMPLATES[ui.vlMailT] ? ui.vlMailT : vmPick(l), d = vmDraft(l, key), mails = (l.email || '').split(/[;,]\s*/).filter(e => /@/.test(e));
@@ -1592,7 +1611,7 @@ function vmPane(l){
     <label>Subject<input id="vm-subj" maxlength="200" value="${esc(d.subject)}"></label>
     <label>Message<textarea id="vm-body" rows="20" style="min-height:26rem">${esc(d.body)}</textarea></label>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="vm-outlook" data-id="${l.id}">Open in Outlook</button><button class="btn ghost" data-act="vm-mailto" data-id="${l.id}">Open in my mail app</button><button class="btn ghost" data-act="vm-copy" data-id="${l.id}">Copy the message</button></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap">${['new', 'sent', 'follow_up'].includes(l.status) ? `<button class="btn ghost" data-act="vm-sent" data-id="${l.id}">I sent it: mark as reached out today</button>` : ''}<button class="btn ghost" data-act="vm-close">Back to the list</button></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${['new', 'sent', 'follow_up'].includes(l.status) ? `<button class="btn ghost" data-act="vm-sent" data-id="${l.id}">I sent it: mark as reached out today</button>` : ''}<button class="btn ghost" data-act="vm-close">Back to the list</button>${canAssignVisits() ? `<button class="btn ghost" data-act="vt-open" data-id="${key}">Edit the standard wording</button>` : ''}</div>
   </div>`;
 }
 function vlRow(l){
@@ -1639,6 +1658,7 @@ function vlEditor(l, office){
 }
 function vlBody(office){
   if (!Array.isArray(db.leads)) return '<div class="empty">The outreach list isn’t set up yet. An admin needs to run 126-class-outreach.sql in Supabase.</div>';
+  if (ui.vlTpl && canAssignVisits()) return vmTplEditor();
   if (ui.vlMail && vlById(ui.vlMail)) return vmPane(vlById(ui.vlMail));
   if (ui.vsNew && vlById(ui.vsNew)) return vsEditor(vlById(ui.vsNew));
   if (ui.vlEdit) return vlEditor(ui.vlEdit === 'new' ? null : vlById(ui.vlEdit), office);
@@ -10454,10 +10474,13 @@ document.addEventListener('click', async ev => {
       break; }
     case 'visit-all': closeModal(); ui.officerTab = 'visits'; if (route() !== 'officer') location.hash = 'officer/visits'; else { history.pushState(null, '', ui._hash = '#officer/visits'); render(); } window.scrollTo(0, 0); break;
     case 'visit-edit': ui.visitEdit = id; render(); window.scrollTo(0, 0); break;
-    case 'vtab': ui.visitTab = id; ui.vlMail = null; ui.vlEdit = null; ui.visitEdit = null; ui.vsNew = null; if (ui.vl) ui.vl.q = ''; render(); break;
+    case 'vtab': ui.visitTab = id; ui.vlMail = null; ui.vlTpl = null; ui.vlEdit = null; ui.visitEdit = null; ui.vsNew = null; if (ui.vl) ui.vl.q = ''; render(); break;
     case 'vl-new': ui.vlEdit = 'new'; render(); window.scrollTo(0, 0); break;
     case 'vl-edit': ui.vlEdit = id; render(); window.scrollTo(0, 0); break;
     case 'vm-open': ui.vlMail = id; ui.vlMailT = null; render(); window.scrollTo(0, 0); break;
+    case 'vt-open': ui.vlTpl = id || 'early'; ui.dirtyForm = false; render(); window.scrollTo(0, 0); break;
+    case 'vt-close': ui.vlTpl = null; ui.dirtyForm = false; render(); break;
+    case 'vt-reset': await act(async () => { must(await sb.from('visit_templates').delete().eq('key', id)); await logChange('Reset the “' + VM_TEMPLATES[id][0] + '” outreach email to the original'); }, 'Back to the original wording'); break;
     case 'vm-close': ui.vlMail = null; ui.dirtyForm = false; render(); break;
     case 'vm-outlook': case 'vm-mailto': { const to = document.getElementById('vm-to').value.trim(), subj = document.getElementById('vm-subj').value.trim(), body = document.getElementById('vm-body').value;
       if (!/@/.test(to)){ toast('Add the instructor’s email first, or copy the message into their UVU message form'); break; }
@@ -11223,6 +11246,7 @@ document.addEventListener('change', async e => {
   if (id === 'tk-mine'){ ui.tasksMine = e.target.checked; render(); }
   if (id === 'ct-mine'){ ui.ct.mine = e.target.checked; render(); }
   if (id === 'vl-mine'){ ui.vl.mine = e.target.checked; render(); vlSearch(); }
+  if (e.target.id === 'vt-key'){ ui.vlTpl = e.target.value; ui.dirtyForm = false; render(); return; }
   if (e.target.id === 'vm-t'){ ui.vlMailT = e.target.value; ui.dirtyForm = false; render(); return; }
   if (e.target.classList && e.target.classList.contains('vl-status')){ const l = vlById(e.target.dataset.id), st = e.target.value; if (!l) return;
     if (l.owner && l.owner !== session && !confirm(`${userName(l.owner)} has ${l.name}. Change the status anyway?`)){ e.target.value = l.status; return; }
@@ -12147,6 +12171,13 @@ async function handleSubmit(f, v, err){
       }
       await logChange('Set the ' + sem + ' event plan'); ui.ctPlanEdit = false;
     }, stuck.length ? `Saved. Some ${stuck.join(' and ').toLowerCase()} events have people attached, so they weren’t removed. Move those people first.` : 'Plan saved');
+    return;
+  }
+
+  if (f.id === 'f-vtpl'){
+    const key = f.dataset.id, subject = v('vt-subj'), body = document.getElementById('vt-body').value.trim();
+    if (!subject || !body) return err('vt-err', 'Enter a subject and a message.');
+    await act(async () => { must(await sb.from('visit_templates').upsert({ key, subject, body, updated_by: session, updated_at: new Date().toISOString() })); await logChange('Changed the “' + VM_TEMPLATES[key][0] + '” outreach email wording'); }, 'Saved. Every officer’s drafts start from this now.');
     return;
   }
 
