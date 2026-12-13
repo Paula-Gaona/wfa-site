@@ -1571,20 +1571,28 @@ const VM_TEMPLATES = {
     VM_INTRO + '\n\nWe\u2019re reaching out to instructors of business core courses so students hear about WFA early in their degree. Since [Class] meets online, we can\u2019t stop by in person, so we\u2019d like to ask for your help reaching your students another way.\n\nWould you be willing to post a short Canvas announcement about WFA during the first few weeks of Spring semester? We can send you the text and a flyer, ready to post, so it takes almost none of your time.\n\nThank you for considering this. I look forward to hearing from you!' + VM_BYE]
 };
 const VM_BUSINESS = ['ACC', 'FIN', 'MGMT', 'MKTG', 'ECON', 'ENTR', 'BUS', 'LEGL', 'HM', 'IM'];
-// Which template fits: online-only instructors get the Canvas one; otherwise it goes by the first class on the row.
-function vmPick(l){
-  if (l.online) return 'online';
-  const m = /([A-Z]{2,5})\s*(\d{4})/.exec(l.courses || ''); if (!m) return 'early';
-  return !VM_BUSINESS.includes(m[1]) ? 'other' : +m[2] >= 3000 ? 'later' : 'early';
+// Which template fits: online-only instructors get the Canvas one. Otherwise it goes by their business classes:
+// any 1000 or 2000 level class means the early one, only 3000 and up means the later one, no business class means non-business.
+function vmClasses(l){
+  const all = (l.courses || '').split(/,\s*/).map(x => x.trim()).filter(Boolean), lvl = c => { const m = /([A-Z]{2,5})\s*(\d{4})/.exec(c); return !m ? 'early' : !VM_BUSINESS.includes(m[1]) ? 'other' : +m[2] >= 3000 ? 'later' : 'early'; };
+  return { all, early: all.filter(c => lvl(c) === 'early'), later: all.filter(c => lvl(c) === 'later'), other: all.filter(c => lvl(c) === 'other') };
 }
+function vmPick(l){ if (l.online) return 'online'; const c = vmClasses(l); return c.early.length ? 'early' : c.later.length ? 'later' : c.other.length ? 'other' : 'early'; }
 // The standard wording: leadership's saved version if there is one, otherwise the built-in text.
 function vmText(key){ const o = (db.vtpl || {})[key] || {}; return { subject: o.subject || VM_TEMPLATES[key][1], body: o.body || VM_TEMPLATES[key][2], custom: !!(o.subject || o.body) }; }
 function vmDraft(l, key){
   const { subject: subj, body } = vmText(key), last = l.name.replace(/^(Dr|Prof|Professor)\.?\s+/i, '').trim().split(/\s+/).pop();
-  const cls = (l.courses || '').split(/,\s*/).filter(Boolean), clsText = cls.length > 1 ? cls.slice(0, -1).join(', ') + ' and ' + cls[cls.length - 1] : cls[0] || 'your class';
+  const c = vmClasses(l), and = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || 'your class';
+  // Early and later classes together: the early template names the early ones, and the later ones get their own mention.
+  const mixed = key === 'early' && c.early.length && c.later.length, clsText = and(mixed ? c.early : key === 'later' && c.later.length ? c.later : c.all);
   const title = (db.profiles[session] || {}).title || '';
   const fill = t => t.replace(/\[Professor\]/g, last).replace(/\[Name\]/g, userName(session)).replace(/\[Class\]/g, clsText).replace(/\n?\[Title\]/g, title ? '\n' + title : '');
-  return { subject: fill(subj), body: fill(body) };
+  let paras = body.split(/\n{2,}/);
+  if (mixed){ const k = paras.findIndex(p => p.includes('[Class]')); if (k >= 0) paras[k] += ` We\u2019d also love to visit ${and(c.later)}, since those students are getting close to internship and full-time recruiting.`; }
+  // In person and online sections: ask for a Canvas announcement for the online ones, right after the visit request.
+  if (key !== 'online' && !l.online && /^Online:/i.test(l.sections || '')){ const k = paras.findIndex(p => p.includes('?'));
+    paras.splice(k >= 0 ? k + 1 : Math.max(1, paras.length - 2), 0, 'For your online sections, would you also be willing to post a short Canvas announcement? We can send the text and a flyer, ready to post.'); }
+  return { subject: fill(subj), body: fill(paras.join('\n\n')) };
 }
 // Leadership edits the standard wording here. [Professor], [Class], [Name], and [Title] are filled in for each email.
 function vmTplEditor(){
@@ -1604,7 +1612,7 @@ function vmPane(l){
   const form = /^https?:\/\//i.test(l.form_url || '') ? l.form_url : '';
   return `<div class="panel stack" style="gap:12px;max-width:46rem">
     <h3 style="margin:0">Email to ${esc(l.name)}</h3>
-    <span class="hint">Edit anything below, then open it in Outlook to send it from your own account. Nothing is sent from the site.</span>
+    <span class="hint">Edit anything below, then open it in Outlook to send it from your own account. Nothing is sent from the site. If Outlook asks you to sign in and then shows your inbox, come back here and click Open in Outlook again.</span>
     <label>Template<select id="vm-t">${Object.entries(VM_TEMPLATES).map(([k, [t]]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label>To${mails.length ? `<input id="vm-to" value="${esc(mails.join('; '))}">` : `<input id="vm-to" placeholder="No email on file">`}</label>
     ${mails.length ? '' : `<span class="warn-text">No email is published for this instructor. ${form ? `Copy the text and paste it into their <a href="${esc(form)}" target="_blank" rel="noopener">UVU message form</a>.` : 'Add one with Edit, or type it above.'}</span>`}
