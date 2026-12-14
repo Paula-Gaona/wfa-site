@@ -874,6 +874,7 @@ async function load(){
     lbHistory: signed && sb.rpc('leaderboard_history'),
     awards: myRole === 'admin' && sb.from('point_awards').select('*').is('rule_id', null).order('created_at', { ascending: false }).limit(200),
     pointRules: sb.from('point_rules').select('*').order('created_at', { ascending: false }),
+    savedJobs: signed && sb.from('saved_jobs').select('job_id'),   // each account's own saved openings (131-saved-jobs.sql)
     myRuleAwards: signed && sb.from('point_awards').select('rule_id').eq('email', session || '').not('rule_id', 'is', null),
     ruleAwards: myRole === 'admin' && sb.from('point_awards').select('rule_id').not('rule_id', 'is', null),
     ruleEarners: ['officer', 'admin'].includes(myRole) && sb.rpc('rule_earners'),
@@ -953,6 +954,7 @@ async function load(){
   db.ruleEarners = Array.isArray(R.ruleEarners) ? new Set(R.ruleEarners.map(a => a.rule_id + '|' + a.email)) : null;
   db.emailDrafts = Array.isArray(R.emailDrafts) ? R.emailDrafts : [];
   db.emailStats = {}; (Array.isArray(R.emailStats) ? R.emailStats : []).forEach(x => db.emailStats[x.campaign] = x);   // 91-email-stats.sql   // email builder drafts and scheduled sends (89)
+  db.savedJobs = new Set((Array.isArray(R.savedJobs) ? R.savedJobs : []).map(x => x.job_id));
   db.myRules = new Set((Array.isArray(R.myRuleAwards) ? R.myRuleAwards : []).map(a => a.rule_id));
   db.ruleCounts = {}; (Array.isArray(R.ruleAwards) ? R.ruleAwards : []).forEach(a => db.ruleCounts[a.rule_id] = (db.ruleCounts[a.rule_id] || 0) + 1);
   db.profiles = {}; db.adminEmails = []; db.officerEmails = [];
@@ -2486,18 +2488,21 @@ function jobDrop(key, title, all, many, opts, cur){
   return `<div class="stack" style="gap:4px"><span class="label-text">${title}</span><details class="job-drop" data-jobdrop="${key}" ${ui.jobDrop === key ? 'open' : ''}><summary>${esc(label)}</summary>
     <div class="job-drop-list">${opts.map(([v, l]) => `<label class="check"><input type="checkbox" data-jobf="${key}" value="${esc(v)}" ${cur.includes(v) ? 'checked' : ''}> ${esc(l)}</label>`).join('') || '<span class="hint">None yet</span>'}</div></details></div>`;
 }
+// Saved openings are personal: each account keeps its own list, and nobody else sees it.
+const jobSaved = id => !!(db.savedJobs && db.savedJobs.has(id));
 function jobRow(j){
   const emp = j.kind === 'employer', past = j.closes_on && j.closes_on < todayIso();
   const careers = (j.careers || []).map(jobCareerName).filter(Boolean);
   return `<details class="job" data-job="${j.id}" ${(ui.jobOpen || new Set()).has(j.id) ? 'open' : ''}>
     <summary><span class="job-name"><strong>${esc(emp ? j.company : j.title)}</strong>${emp ? '<span class="muted">Recruits year-round</span>' : `<span class="muted">${esc(j.company)}</span>`}</span>
-      <span class="job-tags">${emp ? '' : `<span class="tag ok">${JOB_KINDS[j.kind]}</span>`}${j.remote ? '<span class="tag members">Remote</span>' : ''}${(j.states || []).length ? `<span class="tag">${(j.states || []).length > 3 ? j.states.length + ' states' : j.states.join(', ')}</span>` : ''}${past ? '<span class="tag warn">Past deadline</span>' : j.closes_on ? `<span class="tag">Due ${jobDay(j.closes_on)}</span>` : ''}</span></summary>
+      <span class="job-tags">${emp ? '' : `<span class="tag ok">${JOB_KINDS[j.kind]}</span>`}${j.remote ? '<span class="tag members">Remote</span>' : ''}${(j.states || []).length ? `<span class="tag">${(j.states || []).length > 3 ? j.states.length + ' states' : j.states.join(', ')}</span>` : ''}${past ? '<span class="tag warn">Past deadline</span>' : j.closes_on ? `<span class="tag">Due ${jobDay(j.closes_on)}</span>` : ''}${jobSaved(j.id) ? '<span class="tag members">★ Saved</span>' : ''}</span></summary>
     <div class="job-body">
       ${j.descr ? `<p style="margin:0;white-space:pre-wrap">${esc(j.descr)}</p>` : ''}
       ${j.remote || (j.states || []).length || j.opens_on || j.closes_on ? `<dl class="facts">${j.remote || (j.states || []).length ? `<dt>Location</dt><dd>${esc([...(j.remote ? ['Remote'] : []), ...(j.states || []).map(x => JOB_STATES[x] || x)].join(', '))}</dd>` : ''}${j.opens_on ? `<dt>Opens</dt><dd>${jobDay(j.opens_on)}</dd>` : ''}${j.closes_on ? `<dt>Deadline</dt><dd>${jobDay(j.closes_on)}</dd>` : ''}</dl>` : ''}
       ${careers.length || (j.semesters || []).length ? `<div class="job-tags">${careers.map(c => `<span class="tag">${esc(c)}</span>`).join('')}${(j.semesters || []).map(x => `<span class="tag members">${esc(x)}</span>`).join('')}</div>` : ''}
       ${j.officer_notes ? `<div class="job-note"><strong>Officer notes</strong><br>${esc(j.officer_notes)}</div>` : ''}
       <div class="row" style="gap:6px"><a class="btn small" href="${esc(j.url)}" target="_blank" rel="noopener">${emp ? 'View careers page' : 'View job posting'} ↗</a>
+        ${emp ? '' : session ? `<button class="btn ghost small" data-act="job-save" data-id="${j.id}" aria-pressed="${jobSaved(j.id)}">${jobSaved(j.id) ? '★ Saved (remove)' : '☆ Save'}</button>` : '<a class="btn ghost small" href="#login">Sign in to save</a>'}
         ${can('officer') ? `<button class="btn ghost small" data-act="job-edit" data-id="${j.id}">Edit</button>${delBtn('job-' + j.id, 'Delete', 'job-del', j.id)}` : ''}</div>
     </div></details>`;
 }
@@ -2584,7 +2589,9 @@ function jobLists(){
   const words = (f.q || '').toLowerCase().split(/\s+/).filter(Boolean), inSearch = j => { const t = jobFindText(j); return words.every(w => t.includes(w)); };
   const inCareer = j => !f.career.length || (j.careers || []).some(c => f.career.includes(c)), filtered = f.career.length || f.sem.length || f.type.length || f.loc.length || words.length;
   const inPlace = j => !f.loc.length || (j.remote && f.loc.includes('remote')) || (j.states || []).some(x => f.loc.includes(x));
-  const jobs = all.filter(j => j.kind !== 'employer' && (off || !isPast(j)) && inCareer(j) && (!f.sem.length || (j.semesters || []).some(x => f.sem.includes(x))) && (!f.type.length || f.type.includes(j.kind)) && inPlace(j) && inSearch(j))
+  const nSaved = all.filter(j => j.kind !== 'employer' && jobSaved(j.id)).length, onlySaved = !!ui.jobSavedOnly && !!session;
+  // The saved list keeps openings that are past their deadline (marked), so a saved one never just disappears.
+  const jobs = all.filter(j => j.kind !== 'employer' && (onlySaved ? jobSaved(j.id) : off || !isPast(j)) && inCareer(j) && (!f.sem.length || (j.semesters || []).some(x => f.sem.includes(x))) && (!f.type.length || f.type.includes(j.kind)) && inPlace(j) && inSearch(j))
     .sort((a, b) => isPast(a) - isPast(b) || inUtah(b) - inUtah(a) || b.created_at.localeCompare(a.created_at) || a.company.localeCompare(b.company));
   // Signed in with something on the profile: the best matches go first. Nothing is hidden, and it can be switched off.
   const mu = session ? me() : null, canMatch = !!(mu && mu.id && ((mu.interests || []).length || (mu.jobKinds || []).length || (mu.jobPlaces || []).length || (mu.jobFocus && mu.jobFocus !== 'both')));
@@ -2598,7 +2605,8 @@ function jobLists(){
       ${empLong ? `<div><button class="btn ghost small" data-act="job-emp-toggle">${ui.jobEmpAll ? 'Show fewer employers' : `Show all ${employers.length} employers`}</button></div>` : ''}</section>` : ''}
     <section class="stack" style="gap:10px"><div class="section-head"><h2>Openings</h2><span class="muted">${jobs.length} ${jobs.length === 1 ? 'listing' : 'listings'}${filtered ? ' · <button class="btn ghost small" data-act="job-clear">Clear filters</button>' : ''}</span></div>
       ${canMatch ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="hint">${matching ? 'Openings that fit your preferences are listed first.' : 'Listed newest first.'}</span><button class="btn ghost small" data-act="job-match-toggle">${matching ? 'Show newest first instead' : 'Show my matches first'}</button></div>` : ''}
-      ${jobs.slice(0, ui.jobShown || JOB_PAGE).map(jobRow).join('') || `<div class="empty">${filtered ? 'No openings match right now.' : 'No openings posted yet. Check back soon.'}</div>`}
+      ${session ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ${onlySaved ? '' : 'ghost '}small" data-act="job-saved-toggle" aria-pressed="${onlySaved}">★ My saved jobs (${nSaved})</button>${onlySaved ? '<button class="btn ghost small" data-act="job-saved-toggle">Show all openings</button><span class="hint">Only you can see what you’ve saved.</span>' : ''}</div>` : ''}
+      ${jobs.slice(0, ui.jobShown || JOB_PAGE).map(jobRow).join('') || `<div class="empty">${onlySaved ? (nSaved ? 'None of your saved jobs match these filters.' : 'Nothing saved yet. Open a listing and choose Save to keep it here.') : filtered ? 'No openings match right now.' : 'No openings posted yet. Check back soon.'}</div>`}
       ${jobs.length > (ui.jobShown || JOB_PAGE) ? `<div id="job-more-auto" class="muted" style="padding:8px 0 24px">Showing ${ui.jobShown || JOB_PAGE} of ${jobs.length}. More load as you scroll; search or filter to narrow it down.</div>` : ''}</section>`;
 }
 document.addEventListener('input', e => { if (e.target.id === 'job-q'){ ui.jobShown = JOB_PAGE; jobFilters().q = e.target.value; const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); } });
@@ -10526,6 +10534,16 @@ document.addEventListener('click', async ev => {
     case 'visit-open': openVisit(id); break;
     case 'member-open': openMember(t.dataset.email); break;
     case 'member-find': closeModal(); ui.memberSearch = t.dataset.email; ui.officerTab = 'members'; if (route() !== 'officer') location.hash = 'officer/members'; else { history.pushState(null, '', ui._hash = '#officer/members'); render(); } window.scrollTo(0, 0); break;
+    case 'job-saved-toggle': { ui.jobSavedOnly = !ui.jobSavedOnly; ui.jobShown = JOB_PAGE; const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); break; }
+    case 'job-save': {
+      if (!session) break;
+      const S = db.savedJobs || (db.savedJobs = new Set()), on = !S.has(id), draw = () => { const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); };
+      (ui.jobOpen || (ui.jobOpen = new Set())).add(id);   // the listing stays open while its button changes
+      if (on) S.add(id); else S.delete(id); draw();
+      const r = on ? await sb.from('saved_jobs').insert({ job_id: id }) : await sb.from('saved_jobs').delete().eq('job_id', id);
+      if (r.error && !(on && r.error.code === '23505')){ if (on) S.delete(id); else S.add(id); draw(); toast(/saved_jobs/.test(r.error.message || '') ? 'Saving jobs isn’t switched on yet.' : 'That didn’t save. Try again.'); }
+      else toast(on ? 'Saved to My saved jobs' : 'Removed from your saved jobs');
+      break; }
     case 'job-match-toggle': { ui.jobMatch = ui.jobMatch === false; ui.jobShown = JOB_PAGE; const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); break; }
     case 'job-more': { ui.jobShown = (ui.jobShown || JOB_PAGE) + JOB_PAGE; const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); break; }
     case 'cal-day': { const d = t.dataset.d, evs = visibleEvents().filter(e => e.date === d && ui.catsOn.has(e.cat)).sort((a, b) => a.start.localeCompare(b.start)), vis = myVisits().filter(x => x.date === d);
