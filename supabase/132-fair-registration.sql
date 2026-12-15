@@ -28,6 +28,11 @@ create table if not exists public.fair_firms (
   answers jsonb not null default '[]',            -- [{id, q, a}]: the question is kept with its answer, so later edits don't change it
   contact_id uuid references public.contacts (id) on delete set null
 );
+-- Every page starts with this wording: tables are free, and giving is optional. Officers can change or remove either one.
+alter table public.fair_reg alter column intro set default 'Tables are free for every firm.';
+alter table public.fair_reg alter column questions set default $q$[{"id": "donate", "type": "single", "label": "Would your firm like to support WFA with a donation?", "hint": "Completely optional, and it doesn’t affect your table.", "required": false, "other": false, "options": ["Yes, please contact me about it", "Maybe, send me more information", "We’d like to give something else, like food or prizes", "Not this time"]}]$q$::jsonb;
+-- Pages made before this, if nobody has edited them yet.
+update public.fair_reg set intro = default, questions = default where updated_by = '' and intro = '' and questions = '[]'::jsonb;
 create unique index if not exists fair_firms_one_per_email on public.fair_firms (event_id, lower(email));
 
 alter table public.fair_reg enable row level security;
@@ -87,7 +92,7 @@ language plpgsql security definer set search_path = public as $$
 declare r fair_reg; e events; c contacts; q jsonb; a jsonb; ans jsonb := '[]'; today date := (now() at time zone 'America/Denver')::date;
   f_org text := btrim(coalesce(p->>'org', '')); f_name text := btrim(coalesce(p->>'name', '')); f_email text := lower(btrim(coalesce(p->>'email', '')));
   f_web text := btrim(coalesce(p->>'website', '')); f_title text := btrim(coalesce(p->>'title', '')); f_phone text := btrim(coalesce(p->>'phone', ''));
-  f_hiring text := btrim(coalesce(p->>'hiring', '')); f_reps int; cid uuid; note text; sem text; busy boolean;
+  f_hiring text := btrim(coalesce(p->>'hiring', '')); f_reps int; cid uuid; note text; said text := ''; sem text; busy boolean;
 begin
   if p is null or jsonb_typeof(p) <> 'object' or octet_length(p::text) > 60000 then return 'err:size'; end if;
   select * into r from fair_reg where token = p_token for update;
@@ -107,13 +112,15 @@ begin
       if coalesce((q->>'required')::boolean, false) then return 'err:required:' || (q->>'id'); end if;
     elsif jsonb_typeof(a) in ('string', 'number', 'array') then
       ans := ans || jsonb_build_array(jsonb_build_object('id', q->>'id', 'q', q->>'label', 'a', a));
+      said := said || E'\n' || coalesce(q->>'label', '') || ' ' || case when jsonb_typeof(a) = 'array'
+        then (select coalesce(string_agg(x, ', '), '') from jsonb_array_elements_text(a) x) else a #>> '{}' end;
     end if;
   end loop;
 
   if not coalesce(e.test, false) then
     sem := case when extract(month from e.date) <= 4 then 'Spring ' when extract(month from e.date) <= 7 then 'Summer ' else 'Fall ' end || extract(year from e.date)::int;
     note := 'Registered for ' || e.title || ' (' || to_char(now() at time zone 'America/Denver', 'Mon DD, YYYY') || '), bringing ' || f_reps || '.'
-      || case when f_hiring <> '' then E'\nHiring for: ' || f_hiring else '' end || case when f_web <> '' then E'\nWebsite: ' || f_web else '' end;
+      || case when f_hiring <> '' then E'\nHiring for: ' || f_hiring else '' end || case when f_web <> '' then E'\nWebsite: ' || f_web else '' end || left(said, 3000);
     select * into c from contacts where lower(email) = f_email order by updated_at desc limit 1;
     if not found then
       insert into contacts (created_by, kind, name, org, title, email, phone, preferred, status, types, ways, event_id, confirmed_cat, planned_date, semester, notes, source)
