@@ -3082,11 +3082,11 @@ function readSurveyAnswers(f, sv){
    Each career fair gets its own registration page at #fair/<token>, made by the database when the event is. Firms don't
    need an account. It starts closed; an officer opens it and shares the link. Posting it on the event page is optional. */
 const FAIR_TYPES = ['short', 'long', 'single', 'multi', 'dropdown', 'yesno'];
-const FAIR_ASKED = 'firm name, website, kinds of positions, specific roles, when they hire, the contact’s name, title, email, and phone, and who’s coming';
+const FAIR_ASKED = 'firm name, website, kinds of positions, specific roles and their dates, the contact’s name, title, email, and phone, and who’s coming';
 const FAIR_MAX = 3;   // people per firm; the database has the same limit (135-fair-confirmation-email.sql)
 const FAIR_HIRING = ['Internships', 'Entry-level (full-time)', 'Part-time', 'Experienced hires', 'Not hiring right now'], FAIR_NONE = FAIR_HIRING[4];
 const FAIR_JOB_TYPES = ['Internship', 'Entry-level (full-time)', 'Part-time', 'Experienced'], FAIR_JOBS_MAX = 10;   // same order as FAIR_HIRING
-const fairWhen = x => x.hiring_when === 'year' ? 'Year-round' : x.hiring_when === 'dates' ? x.hiring_dates : '';
+const fairJobWhen = j => j.length === 'ongoing' ? 'Ongoing' : j.length === 'dates' ? j.dates : '';
 const fairOf = id => (db.fairReg || []).find(r => r.event_id === id);
 const fairFirms = id => (db.fairFirms || []).filter(x => x.event_id === id && !x.canceled_at);   // the ones coming
 const fairCanceled = id => (db.fairFirms || []).filter(x => x.event_id === id && x.canceled_at);
@@ -3125,8 +3125,8 @@ function fairBody(e){
     <section class="stack" style="gap:8px"><div class="section-head"><h3>Firms registered</h3><span class="muted">${firms.length}${firms.length ? ` · ${reps} ${reps === 1 ? 'person' : 'people'} coming` : ''}${off.length ? ` · ${off.length} canceled` : ''}</span></div>
       ${firms.length ? `<div><button class="btn ghost small" data-act="fair-csv" data-id="${e.id}">Download the firms (CSV)</button> <button class="btn ghost small" data-act="fair-reps-csv" data-id="${e.id}">Download names for name tags (CSV)</button>${firms.some(x => (x.jobs || []).length) ? ` <button class="btn ghost small" data-act="fair-jobs-csv" data-id="${e.id}">Download roles (CSV)</button>` : ''}</div>` : ''}
       <div class="stack" style="gap:8px">${[...firms, ...off].map(x => `<details class="job" data-job="${x.id}" ${(ui.jobOpen || new Set()).has(x.id) ? 'open' : ''}><summary><span class="job-name"><strong>${esc(x.org)}</strong><span class="muted">${esc([x.name, x.title].filter(Boolean).join(', '))}</span></span><span class="job-tags">${x.canceled_at ? '<span class="tag warn">Canceled</span>' : `<span class="tag">${+x.reps || 1} coming</span>`}<span class="hint">${fmtMtStamp(Date.parse(x.created_at))}</span></span></summary>
-        <div class="job-body">${x.canceled_at ? `<span class="warn-text">Canceled by the firm ${fmtMtStamp(Date.parse(x.canceled_at))}</span>` : ''}<dl class="facts"><dt>Email</dt><dd><a href="mailto:${esc(x.email)}">${esc(x.email)}</a></dd>${x.phone ? `<dt>Phone</dt><dd>${esc(x.phone)}</dd>` : ''}${/^https?:\/\//i.test(x.website || '') ? `<dt>Website</dt><dd><a href="${esc(x.website)}" target="_blank" rel="noopener">${esc(x.website)}</a></dd>` : ''}${(x.hiring_types || []).length ? `<dt>Positions</dt><dd>${esc(x.hiring_types.join(', '))}</dd>` : ''}${x.hiring ? `<dt>Hiring for</dt><dd>${esc(x.hiring)}</dd>` : ''}${fairWhen(x) ? `<dt>When they hire</dt><dd>${esc(fairWhen(x))}</dd>` : ''}</dl>
-          ${(x.jobs || []).length ? `<div><strong>Roles</strong>${x.jobs.map(j => `<div>${esc(j.title)} <span class="hint">${esc(j.type)}</span>${/^https?:\/\//i.test(j.link || '') ? ` · <a href="${esc(j.link)}" target="_blank" rel="noopener">Apply link</a>` : ''}</div>`).join('')}</div>` : ''}
+        <div class="job-body">${x.canceled_at ? `<span class="warn-text">Canceled by the firm ${fmtMtStamp(Date.parse(x.canceled_at))}</span>` : ''}<dl class="facts"><dt>Email</dt><dd><a href="mailto:${esc(x.email)}">${esc(x.email)}</a></dd>${x.phone ? `<dt>Phone</dt><dd>${esc(x.phone)}</dd>` : ''}${/^https?:\/\//i.test(x.website || '') ? `<dt>Website</dt><dd><a href="${esc(x.website)}" target="_blank" rel="noopener">${esc(x.website)}</a></dd>` : ''}${(x.hiring_types || []).length ? `<dt>Positions</dt><dd>${esc(x.hiring_types.join(', '))}</dd>` : ''}${x.hiring ? `<dt>Hiring for</dt><dd>${esc(x.hiring)}</dd>` : ''}</dl>
+          ${(x.jobs || []).length ? `<div><strong>Roles</strong>${x.jobs.map(j => `<div>${esc(j.title)} <span class="hint">${esc([j.type, fairJobWhen(j)].filter(Boolean).join(' · '))}</span>${/^https?:\/\//i.test(j.link || '') ? ` · <a href="${esc(j.link)}" target="_blank" rel="noopener">Apply link</a>` : ''}</div>`).join('')}</div>` : ''}
           <div><strong>Representatives</strong>${(x.people || []).map(m => `<div>${esc([m.name, m.title].filter(Boolean).join(', '))}${m.email ? ` · <a href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : ''}</div>`).join('')}${(+x.reps || 1) > (x.people || []).length ? `<div class="muted">${(+x.reps || 1) - (x.people || []).length} ${(x.people || []).length ? 'more, ' : ''}not named yet</div>` : ''}${x.people_at ? `<span class="hint">Changed by the firm ${fmtMtStamp(Date.parse(x.people_at))}</span>` : ''}</div>
           ${x.edit_token && e.date >= todayIso() ? `<div class="stack" style="gap:4px"><div><button type="button" class="btn ghost small" data-act="fair-firm-copy" data-id="${x.edit_token}">Copy their private link</button></div><span class="hint">Firms get this by email when they register. Send it if they lost it or still need to add names.</span></div>` : ''}
           ${(x.answers || []).map(a => `<div><strong>${esc(a.q)}</strong><div style="white-space:pre-wrap">${esc(Array.isArray(a.a) ? a.a.join(', ') : a.a)}</div></div>`).join('')}
@@ -3150,8 +3150,8 @@ function readFairDraft(){
 }
 function fairCsv(e){
   const rows = fairFirms(e.id), qs = []; rows.forEach(x => (x.answers || []).forEach(a => { if (!qs.some(q => q.id === a.id)) qs.push({ id: a.id, q: a.q }); }));
-  const lines = [['Firm', 'Website', 'Contact', 'Title', 'Email', 'Phone', 'Positions', 'Roles', 'Hiring for', 'When they hire', 'People coming', 'Representatives', 'Registered', ...qs.map(q => q.q)],
-    ...rows.map(x => [x.org, x.website, x.name, x.title, x.email, x.phone, (x.hiring_types || []).join('; '), (x.jobs || []).map(j => `${j.title} (${j.type})`).join('; '), x.hiring, fairWhen(x), x.reps, (x.people || []).map(m => m.name).join('; '), fmtMtStamp(Date.parse(x.created_at)), ...qs.map(q => { const a = (x.answers || []).find(n => n.id === q.id); return a ? (Array.isArray(a.a) ? a.a.join('; ') : a.a) : ''; })])];
+  const lines = [['Firm', 'Website', 'Contact', 'Title', 'Email', 'Phone', 'Positions', 'Roles', 'Hiring for', 'People coming', 'Representatives', 'Registered', ...qs.map(q => q.q)],
+    ...rows.map(x => [x.org, x.website, x.name, x.title, x.email, x.phone, (x.hiring_types || []).join('; '), (x.jobs || []).map(j => `${j.title} (${[j.type, fairJobWhen(j)].filter(Boolean).join(', ')})`).join('; '), x.hiring, x.reps, (x.people || []).map(m => m.name).join('; '), fmtMtStamp(Date.parse(x.created_at)), ...qs.map(q => { const a = (x.answers || []).find(n => n.id === q.id); return a ? (Array.isArray(a.a) ? a.a.join('; ') : a.a) : ''; })])];
   fairSaveCsv(e, lines, 'firms');
 }
 // One row per person, for printing name tags. People a firm hasn't named yet get a row with just the firm.
@@ -3161,7 +3161,7 @@ function fairRepsCsv(e){
 }
 // One row per role, to share with students before the fair.
 function fairJobsCsv(e){
-  fairSaveCsv(e, [['Firm', 'Role', 'Type', 'Link to apply', 'When they hire'], ...fairFirms(e.id).sort((a, b) => a.org.localeCompare(b.org)).flatMap(x => (x.jobs || []).map(j => [x.org, j.title, j.type, j.link, fairWhen(x)]))], 'roles');
+  fairSaveCsv(e, [['Firm', 'Role', 'Type', 'Dates', 'Link to apply'], ...fairFirms(e.id).sort((a, b) => a.org.localeCompare(b.org)).flatMap(x => (x.jobs || []).map(j => [x.org, j.title, j.type, fairJobWhen(j), j.link]))], 'roles');
 }
 function fairSaveCsv(e, lines, what){
   // A leading = + - or @ would run as a formula in Excel, and these answers come from the public.
@@ -3183,6 +3183,8 @@ const fairJobRow = (j = {}) => `<div class="fr-job stack" style="gap:8px;border-
   <div class="row" style="justify-content:space-between;align-items:center"><strong>Role</strong><button type="button" class="btn ghost small" data-act="fair-job-rm">Remove</button></div>
   <div class="grid2"><label>Job title<input class="fr-job-title" maxlength="160" placeholder="Financial Analyst Intern" value="${esc(j.title || '')}"></label>
     <label>Type<select class="fr-job-type"><option value="">Pick one</option>${FAIR_JOB_TYPES.map(t => `<option ${j.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+  <div class="grid2"><label>How long is it?<select class="fr-job-length"><option value="">Pick one</option>${[['ongoing', 'Ongoing, no end date'], ['dates', 'Set dates']].map(([k, l]) => `<option value="${k}" ${j.length === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="fr-job-datebox" ${j.length === 'dates' ? '' : 'hidden'}>Dates<input class="fr-job-dates" maxlength="120" placeholder="May to August 2027" value="${esc(j.dates || '')}"></label></div>
   <label>Link to apply <span class="hint">Optional</span><input class="fr-job-link" maxlength="500" value="${esc(j.link || '')}"></label></div>`;
 function fairHiringFields(x = {}){
   const types = x.hiring_types || [], none = types.includes(FAIR_NONE);
@@ -3191,27 +3193,25 @@ function fairHiringFields(x = {}){
     <div id="fr-hire-more" class="stack" style="gap:12px" ${none ? 'hidden' : ''}>
       <div class="stack" style="gap:12px"><div><strong>Specific roles</strong> <span class="hint">Optional. If you don’t have any yet, you can add them later from your private link.</span></div>
         <div id="fr-jobs" class="stack" style="gap:12px">${(x.jobs || []).map(j => fairJobRow(j)).join('')}</div>
-        <div><button type="button" class="btn ghost small" data-act="fair-job-add">+ Add a role</button></div></div>
-      <div class="stack" style="gap:6px" role="radiogroup" aria-label="When do you hire?"><strong>When do you hire?</strong>${[['year', 'Year-round'], ['dates', 'Only at certain times']].map(([k, l]) => `<label class="check"><input type="radio" name="fr-when" value="${k}" ${x.hiring_when === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-      <label id="fr-dates-box" ${x.hiring_when === 'dates' ? '' : 'hidden'}>What dates? <span class="hint">Like “Applications are open August 15 to October 1 for summer internships”</span><input id="fr-dates" maxlength="200" value="${esc(x.hiring_dates || '')}"></label></div></section>`;
+        <div><button type="button" class="btn ghost small" data-act="fair-job-add">+ Add a role</button></div></div></div></section>`;
 }
 function readFairHiring(f, was = {}){
-  const types = [...f.querySelectorAll('.fr-type:checked')].map(b => b.value), none = types.includes(FAIR_NONE), w = none ? '' : (f.querySelector('[name="fr-when"]:checked') || {}).value || '';
-  const dates = w === 'dates' ? document.getElementById('fr-dates').value.trim() : '', got = (b, c) => b.querySelector(c).value.trim();
-  const jobs = none ? [] : [...f.querySelectorAll('.fr-job')].map(b => ({ title: got(b, '.fr-job-title'), type: got(b, '.fr-job-type'), link: got(b, '.fr-job-link') })).filter(j => j.title || j.type || j.link);
+  const types = [...f.querySelectorAll('.fr-type:checked')].map(b => b.value), none = types.includes(FAIR_NONE);
+  const got = (b, c) => b.querySelector(c).value.trim();
+  const jobs = none ? [] : [...f.querySelectorAll('.fr-job')].map(b => ({ title: got(b, '.fr-job-title'), type: got(b, '.fr-job-type'), length: got(b, '.fr-job-length'), dates: got(b, '.fr-job-length') === 'dates' ? got(b, '.fr-job-dates') : '', link: got(b, '.fr-job-link') })).filter(j => j.title || j.type || j.link);
   // A role's type counts as a kind of position too, so they don't have to check both.
   jobs.forEach(j => { const t = FAIR_HIRING[FAIR_JOB_TYPES.indexOf(j.type)]; if (t && !types.includes(t)) types.push(t); });
-  let bad = !types.length && !jobs.length ? 'Pick at least one kind of position, or “Not hiring right now.”' : jobs.some(j => !j.title) ? 'Add a job title for each role, or remove the ones you don’t need.' : jobs.some(j => !j.type) ? `Pick a type for ${jobs.find(j => !j.type).title}.` : '';
+  let bad = !types.length && !jobs.length ? 'Pick at least one kind of position, or “Not hiring right now.”' : jobs.some(j => !j.title) ? 'Add a job title for each role, or remove the ones you don’t need.' : jobs.some(j => !j.type) ? `Pick a type for ${jobs.find(j => !j.type).title}.`
+    : jobs.some(j => !j.length) ? `Pick how long ${jobs.find(j => !j.length).title} is.` : jobs.some(j => j.length === 'dates' && !j.dates) ? `Add the dates for ${jobs.find(j => j.length === 'dates' && !j.dates).title}.` : '';
   jobs.forEach(j => { if (j.link && !bad){ const u = jobUrl(j.link); if (u) j.link = u; else bad = `The link for ${j.title} doesn’t look right. Use an address like example.com/careers, or leave it blank.`; } });
-  return { hire: { hiring_types: FAIR_HIRING.filter(t => types.includes(t)), hiring: none ? '' : was.hiring || '', hiring_when: w, hiring_dates: dates, jobs },
-    bad: bad || (none ? '' : !w ? 'Tell us if you hire year-round or only at certain times.' : w === 'dates' && !dates ? 'Add the dates you hire.' : '') };
+  return { hire: { hiring_types: FAIR_HIRING.filter(t => types.includes(t)), hiring: none ? '' : was.hiring || '', jobs }, bad };
 }
 document.addEventListener('change', e => {
-  const c = e.target; if (!c.matches || !c.matches('.fr-type, [name="fr-when"]')) return;
+  const c = e.target; if (!c.matches || !c.matches('.fr-type, .fr-job-length')) return;
+  if (c.matches('.fr-job-length')){ c.closest('.fr-job').querySelector('.fr-job-datebox').hidden = c.value !== 'dates'; return; }
   // "Not hiring right now" and the other choices turn each other off.
-  if (c.matches('.fr-type') && c.checked) document.querySelectorAll('.fr-type').forEach(b => { if (b !== c && (c.value === FAIR_NONE || b.value === FAIR_NONE)) b.checked = false; });
+  if (c.checked) document.querySelectorAll('.fr-type').forEach(b => { if (b !== c && (c.value === FAIR_NONE || b.value === FAIR_NONE)) b.checked = false; });
   document.getElementById('fr-hire-more').hidden = [...document.querySelectorAll('.fr-type:checked')].some(b => b.value === FAIR_NONE);
-  document.getElementById('fr-dates-box').hidden = !document.querySelector('[name="fr-when"][value="dates"]:checked');
 });
 // The total follows the people listed, unless the firm typed a higher number. It can't be lower than the list.
 const fairSelf = () => { const b = document.getElementById('fr-self'); return b && b.checked ? 1 : 0; };   // the private link's page doesn't have that box
