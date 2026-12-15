@@ -28,11 +28,25 @@ create table if not exists public.fair_firms (
   answers jsonb not null default '[]',            -- [{id, q, a}]: the question is kept with its answer, so later edits don't change it
   contact_id uuid references public.contacts (id) on delete set null
 );
--- Every page starts with this wording: tables are free, and giving is optional. Officers can change or remove either one.
-alter table public.fair_reg alter column intro set default 'Tables are free for every firm.';
+-- Every page starts with an optional question about donating. Officers can change or remove it.
+alter table public.fair_reg alter column intro set default '';
 alter table public.fair_reg alter column questions set default $q$[{"id": "donate", "type": "single", "label": "Would your firm like to support WFA with a donation?", "hint": "Completely optional, and it doesn’t affect your table.", "required": false, "other": false, "options": ["Yes, please contact me about it", "Maybe, send me more information", "We’d like to give something else, like food or prizes", "Not this time"]}]$q$::jsonb;
 -- Pages made before this, if nobody has edited them yet.
-update public.fair_reg set intro = default, questions = default where updated_by = '' and intro = '' and questions = '[]'::jsonb;
+update public.fair_reg set questions = default where updated_by = '' and questions = '[]'::jsonb;
+-- Tables are free in Spring 2027 only, so only fairs held that semester start with a line saying so.
+create or replace function public.fair_reg_intro() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.intro = '' and exists (select 1 from events where id = new.event_id and date between '2027-01-01' and '2027-04-30') then
+    new.intro := 'Tables are free for Spring 2027.';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.fair_reg_intro() from public;
+drop trigger if exists fair_reg_intro on public.fair_reg;
+create trigger fair_reg_intro before insert on public.fair_reg for each row execute function public.fair_reg_intro();
+update public.fair_reg r set intro = case when e.date between '2027-01-01' and '2027-04-30' then 'Tables are free for Spring 2027.' else '' end
+  from public.events e where e.id = r.event_id and r.updated_by = '' and r.intro in ('', 'Tables are free for every firm.');
 create unique index if not exists fair_firms_one_per_email on public.fair_firms (event_id, lower(email));
 
 alter table public.fair_reg enable row level security;
