@@ -882,6 +882,8 @@ async function load(){
     emailDrafts: ['officer', 'admin'].includes(myRole) && sb.from('email_drafts').select('id, created_by, updated_at, updated_by, subject, data, status, send_at, sent_at, recipients, sent_count, detail').order('updated_at', { ascending: false }).limit(60),
     pending: off && sb.from('pending_changes').select('*').order('created_at', { ascending: false }).limit(200),
     questions: off && sb.from('questions').select('*').order('created_at', { ascending: false }),
+    fairReg: t('fair_reg'),   // career fairs' firm registration pages (132-fair-registration.sql): officers see all, everyone else only posted ones
+    fairFirms: off && t('fair_firms'),
     contacts: off && sb.from('contacts').select('*').order('updated_at', { ascending: false }),
     pevents: off && sb.from('planned_events').select('*').order('sort').order('created_at'),
     members: signed && t('members'),
@@ -993,6 +995,7 @@ async function load(){
   db.timeline = R.timeline || [];
   db.careers = R.careers || [];
   db.questions = R.questions || [];
+  db.fairReg = Array.isArray(R.fairReg) ? R.fairReg : []; db.fairFirms = (Array.isArray(R.fairFirms) ? R.fairFirms : []).sort((a, b) => b.created_at.localeCompare(a.created_at));
   db.contacts = Array.isArray(R.contacts) ? R.contacts : null; db.pevents = Array.isArray(R.pevents) ? R.pevents : [];
   db.mySurveys = R.mySurveys || []; db.pfChecks = Array.isArray(R.pfChecks) ? R.pfChecks : [];   // profile sections confirmed this semester (124-profile-points.sql)
   db.surveyResults = Array.isArray(R.surveyResults) ? R.surveyResults : [];
@@ -2194,7 +2197,7 @@ function ctCard(c){
     <div class="row" style="justify-content:space-between;align-items:start;gap:8px">
       <div>${c.kind === 'firm' ? `<strong>${esc(c.org || c.name || 'No name')}</strong>${c.org && c.name ? ' · Contact: ' + esc(c.name) + (c.title ? ', ' + esc(c.title) : '') : ''}`
         : `<strong>${esc(c.name || c.org || 'No name')}</strong>${c.title ? ', ' + esc(c.title) : ''}${c.org && c.name ? ' · <strong>' + esc(c.org) + '</strong>' : ''}`}
-        <div class="row" style="gap:4px;margin-top:4px"><span class="tag">${CT_KINDS[c.kind] || 'Contact'}</span><span class="tag ${st[1]}">${st[0]}</span>${fu === 'follow' ? '<span class="tag warn">Time to follow up</span>' : fu === 'quiet' ? '<span class="tag bad">No reply in 2 weeks</span>' : ''}${c.would_return === 'yes' ? '<span class="tag ok">Would come back</span>' : ''}${c.source === 'partner_form' ? '<span class="tag pinned">Reached out to us</span>' : ''}</div></div>
+        <div class="row" style="gap:4px;margin-top:4px"><span class="tag">${CT_KINDS[c.kind] || 'Contact'}</span><span class="tag ${st[1]}">${st[0]}</span>${fu === 'follow' ? '<span class="tag warn">Time to follow up</span>' : fu === 'quiet' ? '<span class="tag bad">No reply in 2 weeks</span>' : ''}${c.would_return === 'yes' ? '<span class="tag ok">Would come back</span>' : ''}${c.source === 'partner_form' ? '<span class="tag pinned">Reached out to us</span>' : c.source === 'fair_form' ? '<span class="tag pinned">Registered for a career fair</span>' : ''}</div></div>
       <span class="hint" style="text-align:right">${ctOwners(c).length ? 'Handled by <strong>' + esc(ctOwnText(ctOwners(c))) + '</strong>' : '<span class="warn-text">Not claimed yet</span>'}</span>
     </div>
     ${reach ? `<div class="hint">${reach}</div>` : ''}
@@ -3073,6 +3076,115 @@ function readSurveyAnswers(f, sv){
     else out[q.id] = els[0] ? els[0].value.trim() : '';
   });
   return out;
+}
+
+/* ---------- Career fairs: firm registration (132-fair-registration.sql) ----------
+   Each career fair gets its own registration page at #fair/<token>, made by the database when the event is. Firms don't
+   need an account. It starts closed; an officer opens it and shares the link. Posting it on the event page is optional. */
+const FAIR_TYPES = ['short', 'long', 'single', 'multi', 'dropdown', 'yesno'];
+const FAIR_ASKED = 'firm name, website, what they’re hiring for, how many people are coming, and the contact’s name, title, email, and phone';
+const fairOf = id => (db.fairReg || []).find(r => r.event_id === id);
+const fairFirms = id => (db.fairFirms || []).filter(x => x.event_id === id);
+const fairLink = r => SITE_URL + '/#fair/' + r.token;
+const fairIsOpen = e => { const r = e && fairOf(e.id); return !!r && r.open && e.date >= todayIso() && (!r.closes_on || r.closes_on >= todayIso()); };
+function fairBtn(e){ if (e.cat !== 'career_fair') return ''; const n = fairFirms(e.id).length; return `<button class="btn ghost small" data-act="fair-open" data-id="${e.id}">Firm registration${n ? ` (${n})` : ''}</button>`; }
+// On the event page: officers get a button to the registration tool; everyone gets the form's link when it's posted.
+function fairEventNote(e){
+  if (e.cat !== 'career_fair') return '';
+  const r = fairOf(e.id), post = r && r.listed && fairIsOpen(e) && !e.draft;
+  return `${post ? `<div class="notice row" style="justify-content:space-between;align-items:center;gap:10px"><span><strong>Recruiting for your firm?</strong> Register to attend this fair.</span><a class="btn small" href="#fair/${r.token}">Register your firm</a></div>` : ''}${can('officer') ? `<div>${fairBtn(e)}</div>` : ''}`;
+}
+function fairBody(e){
+  const r = fairOf(e.id), back = '<div><button type="button" class="btn ghost small" data-act="fair-back">← All events</button></div>';
+  const head = `<div><h2 style="margin:0">Firm registration</h2><span class="muted">${esc(e.title)} · ${fmtDay(e.date)}${e.draft ? ' · Draft' : ''}</span></div>`;
+  if (!r) return `<div class="stack" style="gap:16px;max-width:48rem">${back}${head}<div class="panel stack" style="gap:10px"><span>This fair doesn’t have a registration page${hostedElsewhere(e) ? ', because another organization is hosting it' : ' yet'}.</span><div><button class="btn" data-act="fair-make" data-id="${e.id}">Make a registration page</button></div></div></div>`;
+  if (!ui.fairDraft || ui.fairDraft.id !== e.id) ui.fairDraft = { id: e.id, intro: r.intro || '', closes_on: r.closes_on || '', listed: !!r.listed, questions: JSON.parse(JSON.stringify(r.questions || [])) };
+  const d = ui.fairDraft, open = fairIsOpen(e), firms = fairFirms(e.id), reps = firms.reduce((n, x) => n + (+x.reps || 1), 0);
+  const why = r.open && !open ? (e.date < todayIso() ? 'The fair is over, so registration is closed.' : 'The last day to register has passed. Change it below to take more firms.') : '';
+  const qRow = (q, i) => `<div class="panel stack" style="gap:8px">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>Question ${i + 1}</strong>
+      <div class="row" style="gap:4px"><button type="button" class="btn ghost small" data-act="fair-move-q" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button type="button" class="btn ghost small" data-act="fair-move-q" data-i="${i}" data-d="1" ${i < d.questions.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button type="button" class="btn ghost small" data-act="fair-rm-q" data-i="${i}">Remove</button></div></div>
+    <label>${SV_TYPES[q.type]}<input data-fq="${i}:label" maxlength="300" value="${esc(q.label)}" placeholder="Type your question"></label>
+    ${svHasOptions(q.type) ? `<label>Choices <span class="hint">One per line</span><textarea data-fq="${i}:options" rows="4" maxlength="4000">${esc((q.options || []).join('\n').trim())}</textarea></label>` : ''}
+    <label>Help text <span class="hint">Optional</span><input data-fq="${i}:hint" maxlength="300" value="${esc(q.hint || '')}"></label>
+    <div class="row" style="gap:18px"><label class="check"><input type="checkbox" data-fq="${i}:required" ${q.required ? 'checked' : ''}> Required</label>${['single', 'multi', 'dropdown'].includes(q.type) ? `<label class="check"><input type="checkbox" data-fq="${i}:other" ${q.other ? 'checked' : ''}> Let them type an “Other” answer</label>` : ''}</div></div>`;
+  return `<div class="stack" style="gap:18px;max-width:48rem">${back}${head}
+    <section class="panel stack" style="gap:10px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>Registration link <span class="tag ${open ? 'ok' : ''}">${open ? 'Open' : 'Closed'}</span></strong>
+        <button class="btn ${r.open ? 'ghost ' : ''}small" data-act="fair-state" data-id="${e.id}" data-on="${r.open ? 0 : 1}">${r.open ? 'Close registration' : 'Open registration'}</button></div>
+      ${why ? `<span class="warn-text">${why}</span>` : ''}
+      <input readonly value="${esc(fairLink(r))}" aria-label="Registration link" onclick="this.select()">
+      <div class="row" style="gap:6px"><button class="btn ${r.open ? '' : 'ghost '}small" data-act="fair-copy" data-id="${e.id}">Copy link</button><a class="btn ghost small" href="#fair/${r.token}">See the page</a></div>
+      <span class="hint">Firms don’t need an account. While it’s open, anyone with the link can register and see the fair’s title, date, time, place, and description${e.draft ? ', even though the event is still a draft' : ''}.</span></section>
+    <section class="stack" style="gap:8px"><div class="section-head"><h3>Firms registered</h3><span class="muted">${firms.length}${firms.length ? ` · ${reps} ${reps === 1 ? 'person' : 'people'} coming` : ''}</span></div>
+      ${firms.length ? `<div><button class="btn ghost small" data-act="fair-csv" data-id="${e.id}">Download the list (CSV)</button></div>` : ''}
+      <div class="stack" style="gap:8px">${firms.map(x => `<details class="job" data-job="${x.id}" ${(ui.jobOpen || new Set()).has(x.id) ? 'open' : ''}><summary><span class="job-name"><strong>${esc(x.org)}</strong><span class="muted">${esc([x.name, x.title].filter(Boolean).join(', '))}</span></span><span class="job-tags"><span class="tag">${+x.reps || 1} coming</span><span class="hint">${fmtMtStamp(Date.parse(x.created_at))}</span></span></summary>
+        <div class="job-body"><dl class="facts"><dt>Email</dt><dd><a href="mailto:${esc(x.email)}">${esc(x.email)}</a></dd>${x.phone ? `<dt>Phone</dt><dd>${esc(x.phone)}</dd>` : ''}${/^https?:\/\//i.test(x.website || '') ? `<dt>Website</dt><dd><a href="${esc(x.website)}" target="_blank" rel="noopener">${esc(x.website)}</a></dd>` : ''}${x.hiring ? `<dt>Hiring for</dt><dd>${esc(x.hiring)}</dd>` : ''}</dl>
+          ${(x.answers || []).map(a => `<div><strong>${esc(a.q)}</strong><div style="white-space:pre-wrap">${esc(Array.isArray(a.a) ? a.a.join(', ') : a.a)}</div></div>`).join('')}
+          <div>${delBtn('fair-' + x.id, 'Remove', 'fair-del', x.id)}</div></div></details>`).join('') || '<div class="empty">No firms yet. Each one that registers shows up here and in Contacts.</div>'}</div></section>
+    <form class="stack" id="f-fair-set" style="gap:14px" novalidate><div class="section-head"><h3>Set up the page</h3></div>
+      <label>Message at the top <span class="hint">Optional. Like cost, parking, setup time, or what a table comes with.</span><textarea id="fs-intro" rows="4" maxlength="3000">${esc(d.intro)}</textarea></label>
+      <label style="max-width:16rem">Last day to register <span class="hint">Optional</span><input id="fs-closes" type="date" value="${esc(d.closes_on)}"></label>
+      <label class="check"><input type="checkbox" id="fs-listed" ${d.listed ? 'checked' : ''}> Post it on the event page <span class="hint">Adds a “Register your firm” button there while registration is open and the event is published. Leave it off to only share the link yourself.</span></label>
+      <div class="section-head"><h3>Questions</h3></div>
+      <span class="hint">Every firm is already asked for: ${FAIR_ASKED}. Add anything else here.</span>
+      ${d.questions.map(qRow).join('')}
+      <div class="row" style="gap:6px">${FAIR_TYPES.map(k => `<button type="button" class="btn ghost small" data-act="fair-add-q" data-type="${k}">+ ${SV_TYPES[k]}</button>`).join('')}</div>
+      <div class="err" id="fs-err"></div><div class="row"><button class="btn" type="submit">Save the page</button></div></form></div>`;
+}
+// Keeps what's typed in the page settings before a redraw.
+function readFairDraft(){
+  const d = ui.fairDraft, f = document.getElementById('f-fair-set'); if (!d || !f) return;
+  d.intro = document.getElementById('fs-intro').value; d.closes_on = document.getElementById('fs-closes').value; d.listed = document.getElementById('fs-listed').checked;
+  f.querySelectorAll('[data-fq]').forEach(el => { const [i, k] = el.dataset.fq.split(':'), q = d.questions[+i]; if (!q) return;
+    q[k] = k === 'options' ? el.value.split('\n').map(x => x.trim()).filter(Boolean) : el.type === 'checkbox' ? el.checked : el.value; });
+}
+function fairCsv(e){
+  const rows = fairFirms(e.id), qs = []; rows.forEach(x => (x.answers || []).forEach(a => { if (!qs.some(q => q.id === a.id)) qs.push({ id: a.id, q: a.q }); }));
+  // A leading = + - or @ would run as a formula in Excel, and these answers come from the public.
+  const cell = x => { x = String(x == null ? '' : x); return '"' + (/^[=+\-@\t]/.test(x) ? "'" : '') + x.replace(/"/g, '""') + '"'; };
+  const lines = [['Firm', 'Website', 'Contact', 'Title', 'Email', 'Phone', 'Hiring for', 'People coming', 'Registered', ...qs.map(q => q.q)],
+    ...rows.map(x => [x.org, x.website, x.name, x.title, x.email, x.phone, x.hiring, x.reps, fmtMtStamp(Date.parse(x.created_at)), ...qs.map(q => { const a = (x.answers || []).find(n => n.id === q.id); return a ? (Array.isArray(a.a) ? a.a.join('; ') : a.a) : ''; })])];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.map(l => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+  a.download = (e.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'career-fair') + '-firms.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+// The public page. The database only gives the details out while registration is open (officers can always look).
+function viewFair(){
+  const token = location.hash.slice(1).split('/')[1] || '', pub = ui.fairPub || (ui.fairPub = {});
+  const page = (title, body) => `<div class="view" style="max-width:46rem"><section class="page-head"><div class="eyebrow">Career fair</div><h1 class="page">${title}</h1></section>${body}</div>`;
+  const gone = page('We couldn’t find that registration page', '<p class="muted">The link may be mistyped. <a href="#contact">Contact us</a> and we’ll send you the right one.</p>');
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return gone;
+  if (pub[token] === undefined){
+    pub[token] = null;
+    const done = x => { pub[token] = x; if (route() === 'fair') render(); };
+    sb.rpc('get_fair_reg', { p_token: token }).then(r => done(r.error ? 'down' : r.data || false), () => done('down'));
+  }
+  const x = pub[token];
+  if (x === null) return '<div class="view"><p class="muted">Loading…</p></div>';
+  if (x === 'down') return page('This page didn’t load', '<p class="muted">Refresh to try again, or <a href="#contact">contact us</a>.</p>');
+  if (!x) return gone;
+  if (ui.fairSent && ui.fairSent.token === token) return page('You’re registered', `<div class="panel stack" style="gap:10px"><p style="margin:0"><strong>${esc(ui.fairSent.firm)}</strong> is registered for ${esc(x.title)}${x.date ? ` on ${fmtDay(x.date)}, ${fmtTime(x.start)} to ${fmtTime(x.end)}` : ''}. An officer will be in touch with the details.</p>
+      <p class="hint" style="margin:0">Need to change something? Use the <a href="#contact">Contact page</a>.</p></div>`);
+  if (!x.date) return page(esc(x.title), '<div class="notice"><span><strong>Firm registration is closed.</strong> Interested in recruiting at UVU? See <a href="#partners">Partner with us</a>.</span></div>');
+  return page(esc(x.title), `${can('officer') && !x.open ? '<div class="notice"><span><strong>Only officers can see this right now.</strong> Registration is closed, so firms only see a message saying so.</span></div>' : ''}
+    <section class="panel stack" style="gap:10px"><dl class="facts"><dt>When</dt><dd>${fmtDay(x.date)}, ${fmtTime(x.start)}–${fmtTime(x.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd>${x.closes_on ? `<dt>Register by</dt><dd>${fmtDay(x.closes_on)}</dd>` : ''}</dl>
+      ${x.descr ? `<p style="white-space:pre-wrap;margin:0">${esc(x.descr)}</p>` : ''}</section>
+    ${x.intro ? `<section class="panel"><p style="white-space:pre-wrap;margin:0">${esc(x.intro)}</p></section>` : ''}
+    <form class="stack" id="f-fair" data-token="${esc(token)}" style="gap:16px" novalidate>
+      <section class="panel stack" style="gap:12px"><h3 style="margin:0">Your firm</h3>
+        <div class="grid2"><label>Firm name<input id="fr-org" autocomplete="organization" maxlength="160" required></label><label>Website <span class="hint">Optional</span><input id="fr-web" maxlength="300" placeholder="example.com"></label></div>
+        <label>What are you hiring for? <span class="hint">Optional, like “Summer internships, analysts”</span><input id="fr-hiring" maxlength="300"></label>
+        <label style="max-width:14rem">How many people are coming?<input id="fr-reps" type="number" min="1" max="20" value="2"></label></section>
+      <section class="panel stack" style="gap:12px"><h3 style="margin:0">Your contact details</h3>
+        <div class="grid2"><label>Your name<input id="fr-name" autocomplete="name" maxlength="120" required></label><label>Title <span class="hint">Optional</span><input id="fr-title" autocomplete="organization-title" maxlength="160"></label></div>
+        <div class="grid2"><label>Email<input id="fr-email" type="email" autocomplete="email" maxlength="254" required></label><label>Phone <span class="hint">Optional</span><input id="fr-phone" type="tel" autocomplete="tel" maxlength="40"></label></div></section>
+      ${(x.questions || []).map(q => `<fieldset class="panel stack" style="gap:8px" id="svq-${esc(q.id)}"><legend style="font-weight:700">${esc(q.label)}${q.required ? ' <span class="hint">(required)</span>' : ''}</legend>${q.hint ? `<span class="hint">${esc(q.hint)}</span>` : ''}${svInput(q)}</fieldset>`).join('')}
+      <label class="hp" aria-hidden="true">Leave this blank<input id="fr-hp" tabindex="-1" autocomplete="off"></label>
+      <span class="hint">We’ll keep your contact details so our officers can reach you about this fair and future WFA events. They aren’t shown publicly.</span>
+      <div class="err" id="fr-err"></div>
+      <div class="row"><button class="btn" type="submit" ${x.open ? '' : 'disabled'}>Register</button></div></form>`);
 }
 
 // Officer tools → Survey builder.
@@ -7813,7 +7925,8 @@ function viewOfficer(){
 
   else if (T === 'events'){
     const e = ui.editEvent ? evById(ui.editEvent) : null;
-    body = `<div class="split">
+    if (ui.fairOpen && evById(ui.fairOpen)) body = fairBody(evById(ui.fairOpen));
+    else body = `<div class="split">
       <form class="panel stack" id="f-event" novalidate>
         <h3>${e ? (e.draft ? 'Edit draft' : 'Edit event') : 'Create an event'}${e && e.draft ? ' <span class="tag">Draft</span>' : ''}</h3>
         <label>Type<select id="ev-cat">${Object.entries(CATS).map(([k,[l]]) => `<option value="${k}" ${(e ? e.cat : ui.evNewCat) === k ? 'selected' : ''}>${l} · ${k === 'other' ? 'you set the points' : PTS[k] ? PTS[k] + ' pts' : 'officers only, no points'}</option>`).join('')}</select>${e ? '' : '<span class="hint">Picking Guest speaker, Panel, or Workshop takes you to its guide, where those start.</span>'}</label>
@@ -7882,13 +7995,13 @@ function viewOfficer(){
         ${(() => { const all = db.events.filter(x => x.draft).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
           // Two lists: drafts with a coming-soon page (their link already shows something), and plain drafts.
           const row = ev => `<div class="list-row"><div><div class="ev-title">${esc(ev.title)}${needsSched(ev.cat) ? (rqTag(ev.id) || (needsSignoff(ev.cat) ? ' <span class="tag">Not sent to the presidents</span>' : '')) : ''}${pendingFor('event', ev.id).length ? ' <span class="tag warn">Waiting for approval</span>' : ''}</div><div class="ev-sub">${fmtDay(ev.date)} · ${esc(catName(ev.cat))}</div></div>
-            <div class="row" style="gap:6px">${!needsSignoff(ev.cat) ? `<button class="btn small" data-act="publish-event" data-id="${ev.id}">${canPublish() ? 'Publish' : 'Submit for approval'}</button>` : !['signoff', 'sent', 'submitted', 'published'].includes((rqOf(ev.id) || {}).status) ? `<button class="btn small" data-act="signoff-send" data-id="${ev.id}">${signoffLabel()}</button>` : ''}<button class="btn ghost small" data-act="edit-event" data-id="${ev.id}">Edit</button>${ev.comingSoon ? `<a class="btn ghost small" href="#event/${ev.id}">View page</a>` : ''}<button class="btn ghost small" data-act="copy-link" data-id="${ev.id}">Copy link</button><button class="btn ghost small" data-act="qr" data-id="${ev.id}" data-kind="page">QR code</button>${isScheduler() ? `<button class="btn ghost small" data-act="soon-toggle" data-id="${ev.id}">${ev.comingSoon ? 'Turn off coming soon' : 'Turn on coming soon'}</button>` : ''}${delBtn('ev-'+ev.id,'Delete','del-event',ev.id)}</div></div>`;
+            <div class="row" style="gap:6px">${!needsSignoff(ev.cat) ? `<button class="btn small" data-act="publish-event" data-id="${ev.id}">${canPublish() ? 'Publish' : 'Submit for approval'}</button>` : !['signoff', 'sent', 'submitted', 'published'].includes((rqOf(ev.id) || {}).status) ? `<button class="btn small" data-act="signoff-send" data-id="${ev.id}">${signoffLabel()}</button>` : ''}<button class="btn ghost small" data-act="edit-event" data-id="${ev.id}">Edit</button>${fairBtn(ev)}${ev.comingSoon ? `<a class="btn ghost small" href="#event/${ev.id}">View page</a>` : ''}<button class="btn ghost small" data-act="copy-link" data-id="${ev.id}">Copy link</button><button class="btn ghost small" data-act="qr" data-id="${ev.id}" data-kind="page">QR code</button>${isScheduler() ? `<button class="btn ghost small" data-act="soon-toggle" data-id="${ev.id}">${ev.comingSoon ? 'Turn off coming soon' : 'Turn on coming soon'}</button>` : ''}${delBtn('ev-'+ev.id,'Delete','del-event',ev.id)}</div></div>`;
           const list = (title, evs, hint) => evs.length ? `<div class="section-head"><h3>${title}</h3><span class="muted">${evs.length}</span></div><div>${evs.map(row).join('')}<span class="hint">${hint}</span></div>` : '';
           return list('Coming soon', all.filter(x => x.comingSoon), 'Drafts with a coming-soon page: their link and QR code show the coming-soon page now, and the full event once it’s published.')
             + list('Drafts', all.filter(x => !x.comingSoon), 'Only officers can see these. A draft’s link and QR code are already final: they start working when it’s published.'); })()}
         <div class="section-head"><h3>Published events</h3><span class="muted">${sortedEvents().length}</span></div>
         <div>${sortedEvents().reverse().map(ev => `<div class="list-row"><div><div class="ev-title">${esc(ev.title)}</div><div class="ev-sub">${fmtDay(ev.date)} · ${going(ev.id).length} RSVP${isPast(ev)?' · '+attended(ev.id).length+' attended':''}</div></div>
-          <div class="row" style="gap:6px"><button class="btn ghost small" data-act="edit-event" data-id="${ev.id}">Edit</button><a class="btn ghost small" href="#event/${ev.id}">View page</a>${isPast(ev) ? '' : `<button class="btn ghost small ${ui.armed === 'unpub-' + ev.id ? 'armed' : ''}" data-act="unpublish-event" data-id="${ev.id}" data-key="unpub-${ev.id}">${ui.armed === 'unpub-' + ev.id ? 'Click again to unpublish' : 'Unpublish'}</button>`}${delBtn('ev-'+ev.id,'Delete','del-event',ev.id)}</div></div>`).join('') || '<div class="empty">No published events yet.</div>'}</div>
+          <div class="row" style="gap:6px"><button class="btn ghost small" data-act="edit-event" data-id="${ev.id}">Edit</button>${fairBtn(ev)}<a class="btn ghost small" href="#event/${ev.id}">View page</a>${isPast(ev) ? '' : `<button class="btn ghost small ${ui.armed === 'unpub-' + ev.id ? 'armed' : ''}" data-act="unpublish-event" data-id="${ev.id}" data-key="unpub-${ev.id}">${ui.armed === 'unpub-' + ev.id ? 'Click again to unpublish' : 'Unpublish'}</button>`}${delBtn('ev-'+ev.id,'Delete','del-event',ev.id)}</div></div>`).join('') || '<div class="empty">No published events yet.</div>'}</div>
       </section></div>`;
   }
 
@@ -8492,6 +8605,7 @@ function eventInner(id, page){
     <p style="white-space:pre-wrap">${esc(e.desc)}</p>
     ${(e.speakers || []).some(sp => sp.firm) ? `<div class="stack" style="gap:10px"><h3 style="margin:0">Firms attending</h3><div class="firm-grid">${e.speakers.map(sp => `<div class="speaker-card">${sp.url ? `<a href="${esc(sp.url)}" target="_blank" rel="noopener"><strong>${esc(sp.name)}</strong> ↗</a>` : `<strong>${esc(sp.name)}</strong>`}${sp.bio ? `<div class="hint">Hiring for: ${esc(sp.bio)}</div>` : ''}</div>`).join('')}</div></div>`
     : (e.speakers || []).length ? `<div class="stack" style="gap:10px"><h3 style="margin:0">${e.speakers.length === 1 ? 'Guest' : 'Guests'}</h3>${e.speakers.map(sp => `<div class="speaker-card"><strong>${esc(sp.name)}</strong>${sp.title || sp.company ? `<div class="hint">${esc([sp.title, sp.company].filter(Boolean).join(', '))}</div>` : ''}${sp.bio ? `<p style="white-space:pre-wrap;margin:6px 0 0">${esc(sp.bio)}</p>` : ''}</div>`).join('')}</div>` : ''}
+    ${fairEventNote(e)}
     ${isCase(e) && !e.draft ? caseSection(e) : ''}
     ${checkin}
     ${rsvpTimesNote(e)}
@@ -9875,7 +9989,7 @@ async function showCode(id, fresh){
 /* ---------- Render ---------- */
 const VIEWS = { home:viewHome, calendar:viewCalendar, recaps:viewRecaps, officers:viewOfficers, about:viewAbout, resources:viewResources, jobs:viewJobs, programs:viewPrograms,
   archive:viewRecaps, leaderboard:viewLeaderboard, account:viewAccount, apply:viewApply, availability:viewAvailability,
-  contact:viewContact, partners:viewPartners, event:viewEvent, checkin:viewCheckin, survey:viewSurvey, messages:viewMessages, signin:() => viewAuth('signin'), signup:() => viewAuth('signup'), reset:viewReset, setup:viewSetup, officer:viewOfficer, admin:viewAdmin, notfound:viewNotFound };
+  contact:viewContact, partners:viewPartners, event:viewEvent, checkin:viewCheckin, survey:viewSurvey, fair:viewFair, messages:viewMessages, signin:() => viewAuth('signin'), signup:() => viewAuth('signup'), reset:viewReset, setup:viewSetup, officer:viewOfficer, admin:viewAdmin, notfound:viewNotFound };
 // An address that isn't a page shows "page not found" (sign-in links from emails carry "=" and "&", and go Home).
 function route(){ const h = location.hash.slice(1), r = h.split('/')[0]; return VIEWS[r] ? r : (!r || /[=&?]/.test(h) ? 'home' : 'notfound'); }
 function viewNotFound(){
@@ -10243,6 +10357,17 @@ document.addEventListener('click', async ev => {
         if (!['ok', 'rsvp', 'going'].includes(res)) throw new Error({ started: 'This event has already started.', missing: 'This event isn’t open for RSVPs.', signin: 'Sign in first.' }[res] || res); });
       if (ok){ toast(res === 'rsvp' ? 'A seat opened up: you’re going!' : res === 'going' ? 'You’re already going.' : 'You’re on the waitlist. If a seat opens, it’s yours automatically.'); refreshEvent(id); }
       break; }
+    case 'fair-open': closeModal(); ui.fairOpen = id; ui.fairDraft = null; ui.officerTab = 'events'; history.pushState(null, '', ui._hash = '#officer/events'); render(); window.scrollTo(0, 0); break;
+    case 'fair-back': ui.fairOpen = ui.fairDraft = null; render(); window.scrollTo(0, 0); break;
+    case 'fair-make': await act(async () => { must(await sb.from('fair_reg').insert({ event_id: id })); }, 'Registration page made. Open it when you’re ready.'); break;
+    case 'fair-copy': await copyText(fairLink(fairOf(id)), fairIsOpen(evById(id)) ? 'Registration link copied' : 'Link copied. Firms can’t register until you open it'); break;
+    case 'fair-state': { readFairDraft(); const on = t.dataset.on === '1'; ui.fairPub = {};
+      await act(async () => { must(await sb.from('fair_reg').update({ open: on }).eq('event_id', id)); await logChange((on ? 'Opened' : 'Closed') + ' firm registration for “' + evById(id).title + '”'); }, on ? 'Registration is open. Anyone with the link can register.' : 'Registration is closed'); break; }
+    case 'fair-add-q': readFairDraft(); ui.fairDraft.questions.push({ ...svNewQ(t.dataset.type), options: [] }); render(); ui.dirtyForm = true; { const ins = document.querySelectorAll('[data-fq$=":label"]'); ins[ins.length - 1]?.focus(); } break;
+    case 'fair-rm-q': readFairDraft(); ui.fairDraft.questions.splice(+t.dataset.i, 1); render(); ui.dirtyForm = true; break;
+    case 'fair-move-q': { readFairDraft(); const q = ui.fairDraft.questions, i = +t.dataset.i, j = i + +t.dataset.d; if (q[j]) [q[i], q[j]] = [q[j], q[i]]; render(); ui.dirtyForm = true; break; }
+    case 'fair-del': readFairDraft(); await act(async () => must(await sb.from('fair_firms').delete().eq('id', id)), 'Registration removed. Their contact stays in Contacts.'); break;
+    case 'fair-csv': fairCsv(evById(id)); break;
     case 'sv-new': ui.svResults = null; ui.svDraft = { id: '', title: '', descr: '', closes: '', show_home: true, show_leaderboard: true, email: true, status: 'draft', reminders: [], remPast: [], questions: [svNewQ('single')] }; render(); window.scrollTo(0, 0); break;
     case 'sv-edit': { const sv = svById(id); if (!sv) break; ui.svResults = null;
       ui.svDraft = { id: sv.id, title: sv.title, descr: sv.descr || '', closes: mtLocalInput(sv.closes_at), show_home: sv.show_home, show_leaderboard: sv.show_leaderboard, status: sv.status, emailed_at: sv.emailed_at || null, email: false, reminders: (sv.remind_at || []).filter(x => Date.parse(x) > Date.now()).sort().map(mtLocalInput), remPast: (sv.remind_at || []).filter(x => Date.parse(x) <= Date.now()).sort(), questions: JSON.parse(JSON.stringify(sv.questions || [])) };
@@ -10268,9 +10393,9 @@ document.addEventListener('click', async ev => {
     case 'photo': { const r = db.recaps.find(x => x.id === id); showModal(`<div class="modal-in"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3>${esc(r.title)}</h3></div><img src="${esc(r.photos[+t.dataset.i])}" alt="" style="width:100%;border-radius:3px"></div>`, null, 'wide'); break; }
     case 'arch-type': ui.archType = t.dataset.type; render(); break;
     // pushState so the back button returns to the previous tab
-    case 'otab': { const was = route(); ui.officerTab = t.dataset.tab; history.pushState(null, '', ui._hash = '#officer/' + ui.officerTab); render(); if (was !== 'officer') window.scrollTo(0, 0); break; }
+    case 'otab': { const was = route(); ui.fairOpen = ui.fairDraft = null; ui.officerTab = t.dataset.tab; history.pushState(null, '', ui._hash = '#officer/' + ui.officerTab); render(); if (was !== 'officer') window.scrollTo(0, 0); break; }
     case 'atab': ui.adminTab = t.dataset.tab; history.pushState(null, '', ui._hash = '#admin/' + ui.adminTab); render(); break;
-    case 'edit-event': closeModal(); ui.officerTab = 'events'; ui.editEvent = id; ui.guestForm = null; ui.rq = null; if (route() !== 'officer') location.hash = 'officer'; else render(); window.scrollTo(0,0); break;
+    case 'edit-event': ui.fairOpen = ui.fairDraft = null; closeModal(); ui.officerTab = 'events'; ui.editEvent = id; ui.guestForm = null; ui.rq = null; if (route() !== 'officer') location.hash = 'officer'; else render(); window.scrollTo(0,0); break;
     case 'cancel-edit': ui.editEvent = null; ui.rq = null; ui.evNewCat = null; ui.ctLink = null; render(); break;
     case 'rq-day': { const d = rqState().d, k = t.dataset.k; d[k] = d[k].includes(id) ? d[k].filter(x => x !== id) : [...d[k], id];
       if (k === 'dates' && d.dates.length){ const de = document.getElementById('ev-date'); if (de) de.value = [...d.dates].sort()[0]; } rqRedraw(); break; }
@@ -12103,6 +12228,40 @@ async function handleSubmit(f, v, err){
     if (r.error) return err('ta-err', /test_accounts/.test(r.error.message || '') && /exist|schema/i.test(r.error.message || '') ? 'This isn’t set up yet. Run the 33-test-accounts.sql update in Supabase.' : /duplicate/i.test(r.error.message || '') ? 'That email is already a test account.' : errMsg(r.error));
     await logChange('Added test ' + role + ' ' + email);
     await load(); render(); toast('Test ' + role + ' added. Now sign up with that email.');
+  }
+
+  if (f.id === 'f-fair-set'){
+    readFairDraft(); const d = ui.fairDraft, id = d.id;
+    const bad = d.questions.findIndex(q => !q.label.trim()); if (bad >= 0) return err('fs-err', `Question ${bad + 1} is blank. Type it or remove it.`);
+    const few = d.questions.findIndex(q => svHasOptions(q.type) && q.options.filter(Boolean).length < 2); if (few >= 0) return err('fs-err', `Question ${few + 1} needs at least two choices, one per line.`);
+    const row = { intro: d.intro.trim(), closes_on: d.closes_on || null, listed: d.listed, updated_by: session, updated_at: new Date().toISOString(),
+      questions: d.questions.map(q => ({ id: q.id, type: q.type, label: q.label.trim(), hint: (q.hint || '').trim(), required: !!q.required, options: svHasOptions(q.type) ? [...new Set(q.options.filter(Boolean))] : [], other: ['single', 'multi', 'dropdown'].includes(q.type) && !!q.other })) };
+    await act(async () => { must(await sb.from('fair_reg').update(row).eq('event_id', id)); ui.fairDraft = null; ui.fairPub = {}; }, 'Registration page saved');
+    return;
+  }
+
+  if (f.id === 'f-fair'){
+    const token = f.dataset.token, x = (ui.fairPub || {})[token]; if (!x || !x.open) return;
+    if (v('fr-hp')){ ui.fairSent = { token, firm: v('fr-org') }; render(); return; }   // bot filled the hidden field: pretend it worked
+    const p = { org: v('fr-org'), website: v('fr-web'), name: v('fr-name'), title: v('fr-title'), email: v('fr-email').toLowerCase(), phone: v('fr-phone'), hiring: v('fr-hiring'), reps: Math.max(1, Math.min(20, parseInt(v('fr-reps')) || 1)) };
+    if (!p.org) return err('fr-err', 'Add the name of your firm.');
+    if (!p.name) return err('fr-err', 'Add your name.');
+    if (!EMAIL_RE.test(p.email)) return err('fr-err', 'Enter a valid email address.');
+    if (p.website && !(p.website = jobUrl(p.website))) return err('fr-err', 'That website doesn’t look right. Use an address like example.com, or leave it blank.');
+    f.querySelectorAll('fieldset').forEach(b => b.style.borderColor = '');
+    const answers = readSurveyAnswers(f, x), bad = (id, m) => { const box = document.getElementById('svq-' + id); if (box){ box.style.borderColor = 'var(--danger)'; box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return err('fr-err', m); };
+    if (answers.__otherbad) return bad(answers.__otherbad, 'Type your answer next to “Other” (marked in red), or pick a different choice.');
+    const miss = x.questions.find(q => q.required && !svAnswered(answers[q.id])); if (miss) return bad(miss.id, 'Answer the required questions (marked in red).');
+    const btn = f.querySelector('button[type="submit"]'); btn.disabled = true;
+    const r = await sb.rpc('submit_fair_reg', { p_token: token, p: { ...p, answers } });
+    btn.disabled = false;
+    if (r.error) return err('fr-err', 'That didn’t go through. Check your connection and try again.');
+    const code = String(r.data || '');
+    if (code.startsWith('err:required:')) return bad(code.slice(13), 'Answer the required questions (marked in red).');
+    if (code !== 'ok') return err('fr-err', { 'err:closed': 'Registration has closed for this fair.', 'err:dup': 'Someone already registered with that email. To change the registration, use the Contact page.', 'err:full': 'Registration is full. Please use the Contact page to reach us.', 'err:email': 'Enter a valid email address.' }[code] || 'Check your answers and try again.');
+    ui.fairSent = { token, firm: p.org }; ui.dirtyForm = false; render(); window.scrollTo(0, 0);
+    if (can('officer')) load().then(() => { if (route() === 'fair') render(); });
+    return;
   }
 
   if (f.id === 'f-survey-build'){
