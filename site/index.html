@@ -3082,7 +3082,7 @@ function readSurveyAnswers(f, sv){
    Each career fair gets its own registration page at #fair/<token>, made by the database when the event is. Firms don't
    need an account. It starts closed; an officer opens it and shares the link. Posting it on the event page is optional. */
 const FAIR_TYPES = ['short', 'long', 'single', 'multi', 'dropdown', 'yesno'];
-const FAIR_ASKED = 'firm name, website, what they’re hiring for, how many people are coming, and the contact’s name, title, email, and phone';
+const FAIR_ASKED = 'firm name, website, what they’re hiring for, the contact’s name, title, email, and phone, and who’s coming';
 const fairOf = id => (db.fairReg || []).find(r => r.event_id === id);
 const fairFirms = id => (db.fairFirms || []).filter(x => x.event_id === id);
 const fairLink = r => SITE_URL + '/#fair/' + r.token;
@@ -3117,9 +3117,10 @@ function fairBody(e){
       <div class="row" style="gap:6px"><button class="btn ${r.open ? '' : 'ghost '}small" data-act="fair-copy" data-id="${e.id}">Copy link</button><a class="btn ghost small" href="#fair/${r.token}">See the page</a></div>
       <span class="hint">Firms don’t need an account. While it’s open, anyone with the link can register and see the fair’s title, date, time, place, and description${e.draft ? ', even though the event is still a draft' : ''}.</span></section>
     <section class="stack" style="gap:8px"><div class="section-head"><h3>Firms registered</h3><span class="muted">${firms.length}${firms.length ? ` · ${reps} ${reps === 1 ? 'person' : 'people'} coming` : ''}</span></div>
-      ${firms.length ? `<div><button class="btn ghost small" data-act="fair-csv" data-id="${e.id}">Download the list (CSV)</button></div>` : ''}
+      ${firms.length ? `<div><button class="btn ghost small" data-act="fair-csv" data-id="${e.id}">Download the firms (CSV)</button> <button class="btn ghost small" data-act="fair-reps-csv" data-id="${e.id}">Download names for name tags (CSV)</button></div>` : ''}
       <div class="stack" style="gap:8px">${firms.map(x => `<details class="job" data-job="${x.id}" ${(ui.jobOpen || new Set()).has(x.id) ? 'open' : ''}><summary><span class="job-name"><strong>${esc(x.org)}</strong><span class="muted">${esc([x.name, x.title].filter(Boolean).join(', '))}</span></span><span class="job-tags"><span class="tag">${+x.reps || 1} coming</span><span class="hint">${fmtMtStamp(Date.parse(x.created_at))}</span></span></summary>
         <div class="job-body"><dl class="facts"><dt>Email</dt><dd><a href="mailto:${esc(x.email)}">${esc(x.email)}</a></dd>${x.phone ? `<dt>Phone</dt><dd>${esc(x.phone)}</dd>` : ''}${/^https?:\/\//i.test(x.website || '') ? `<dt>Website</dt><dd><a href="${esc(x.website)}" target="_blank" rel="noopener">${esc(x.website)}</a></dd>` : ''}${x.hiring ? `<dt>Hiring for</dt><dd>${esc(x.hiring)}</dd>` : ''}</dl>
+          <div><strong>Representatives</strong>${(x.people || []).map(m => `<div>${esc([m.name, m.title].filter(Boolean).join(', '))}${m.email ? ` · <a href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : ''}</div>`).join('')}${(+x.reps || 1) > (x.people || []).length ? `<div class="muted">${(+x.reps || 1) - (x.people || []).length} ${(x.people || []).length ? 'more, ' : ''}not named yet</div>` : ''}</div>
           ${(x.answers || []).map(a => `<div><strong>${esc(a.q)}</strong><div style="white-space:pre-wrap">${esc(Array.isArray(a.a) ? a.a.join(', ') : a.a)}</div></div>`).join('')}
           <div>${delBtn('fair-' + x.id, 'Remove', 'fair-del', x.id)}</div></div></details>`).join('') || '<div class="empty">No firms yet. Each one that registers shows up here and in Contacts.</div>'}</div></section>
     <form class="stack" id="f-fair-set" style="gap:14px" novalidate><div class="section-head"><h3>Set up the page</h3></div>
@@ -3141,15 +3142,36 @@ function readFairDraft(){
 }
 function fairCsv(e){
   const rows = fairFirms(e.id), qs = []; rows.forEach(x => (x.answers || []).forEach(a => { if (!qs.some(q => q.id === a.id)) qs.push({ id: a.id, q: a.q }); }));
+  const lines = [['Firm', 'Website', 'Contact', 'Title', 'Email', 'Phone', 'Hiring for', 'People coming', 'Representatives', 'Registered', ...qs.map(q => q.q)],
+    ...rows.map(x => [x.org, x.website, x.name, x.title, x.email, x.phone, x.hiring, x.reps, (x.people || []).map(m => m.name).join('; '), fmtMtStamp(Date.parse(x.created_at)), ...qs.map(q => { const a = (x.answers || []).find(n => n.id === q.id); return a ? (Array.isArray(a.a) ? a.a.join('; ') : a.a) : ''; })])];
+  fairSaveCsv(e, lines, 'firms');
+}
+// One row per person, for printing name tags. People a firm hasn't named yet get a row with just the firm.
+function fairRepsCsv(e){
+  fairSaveCsv(e, [['Name', 'Title', 'Firm', 'Email'], ...fairFirms(e.id).sort((a, b) => a.org.localeCompare(b.org)).flatMap(x => { const ppl = x.people || [];
+    return [...ppl.map(m => [m.name, m.title, x.org, m.email]), ...Array.from({ length: Math.max(0, (+x.reps || 1) - ppl.length) }, () => ['', '', x.org, ''])]; })], 'name-tags');
+}
+function fairSaveCsv(e, lines, what){
   // A leading = + - or @ would run as a formula in Excel, and these answers come from the public.
   const cell = x => { x = String(x == null ? '' : x); return '"' + (/^[=+\-@\t]/.test(x) ? "'" : '') + x.replace(/"/g, '""') + '"'; };
-  const lines = [['Firm', 'Website', 'Contact', 'Title', 'Email', 'Phone', 'Hiring for', 'People coming', 'Registered', ...qs.map(q => q.q)],
-    ...rows.map(x => [x.org, x.website, x.name, x.title, x.email, x.phone, x.hiring, x.reps, fmtMtStamp(Date.parse(x.created_at)), ...qs.map(q => { const a = (x.answers || []).find(n => n.id === q.id); return a ? (Array.isArray(a.a) ? a.a.join('; ') : a.a) : ''; })])];
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['﻿' + lines.map(l => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
-  a.download = (e.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'career-fair') + '-firms.csv';
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.map(l => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+  a.download = (e.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'career-fair') + '-' + what + '.csv';
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+// One representative on the form. Rows are added and removed in place, so nothing already typed is lost.
+const fairRepRow = () => `<div class="fr-rep stack" style="gap:8px;border-top:1px solid var(--line);padding-top:12px">
+  <div class="row" style="justify-content:space-between;align-items:center"><strong>Representative</strong><button type="button" class="btn ghost small" data-act="fair-rep-rm">Remove</button></div>
+  <div class="grid2"><label>Name<input class="fr-rep-name" maxlength="120"></label><label>Title <span class="hint">Optional</span><input class="fr-rep-title" maxlength="160"></label></div>
+  <label>Email <span class="hint">Optional</span><input class="fr-rep-email" type="email" maxlength="254"></label></div>`;
+// The total follows the people listed, unless the firm typed a higher number. It can't be lower than the list.
+function fairRepCount(){
+  const n = document.getElementById('fr-reps'); if (!n) return;
+  const named = document.querySelectorAll('.fr-rep').length + (document.getElementById('fr-self').checked ? 1 : 0); const was = +(n.dataset.named || 1), now = parseInt(n.value) || 0;
+  if (now < named || now === was) n.value = Math.max(1, named);
+  n.dataset.named = named;
+}
+document.addEventListener('change', e => { if (e.target.id === 'fr-self') fairRepCount(); });
 // The public page. The database only gives the details out while registration is open (officers can always look).
 function viewFair(){
   const token = location.hash.slice(1).split('/')[1] || '', pub = ui.fairPub || (ui.fairPub = {});
@@ -3175,11 +3197,15 @@ function viewFair(){
     <form class="stack" id="f-fair" data-token="${esc(token)}" style="gap:16px" novalidate>
       <section class="panel stack" style="gap:12px"><h3 style="margin:0">Your firm</h3>
         <div class="grid2"><label>Firm name<input id="fr-org" autocomplete="organization" maxlength="160" required></label><label>Website <span class="hint">Optional</span><input id="fr-web" maxlength="300" placeholder="example.com"></label></div>
-        <label>What are you hiring for? <span class="hint">Optional, like “Summer internships, analysts”</span><input id="fr-hiring" maxlength="300"></label>
-        <label style="max-width:14rem">How many people are coming?<input id="fr-reps" type="number" min="1" max="20" value="2"></label></section>
+        <label>What are you hiring for? <span class="hint">Optional, like “Summer internships, analysts”</span><input id="fr-hiring" maxlength="300"></label></section>
       <section class="panel stack" style="gap:12px"><h3 style="margin:0">Your contact details</h3>
         <div class="grid2"><label>Your name<input id="fr-name" autocomplete="name" maxlength="120" required></label><label>Title <span class="hint">Optional</span><input id="fr-title" autocomplete="organization-title" maxlength="160"></label></div>
         <div class="grid2"><label>Email<input id="fr-email" type="email" autocomplete="email" maxlength="254" required></label><label>Phone <span class="hint">Optional</span><input id="fr-phone" type="tel" autocomplete="tel" maxlength="40"></label></div></section>
+      <section class="panel stack" style="gap:12px"><div><h3 style="margin:0">Who’s coming?</h3><span class="hint">Names are for name tags. If you don’t know who’s coming yet, just give us a number.</span></div>
+        <label style="max-width:14rem">How many people in total?<input id="fr-reps" type="number" min="1" max="20" value="1"></label>
+        <label class="check"><input type="checkbox" id="fr-self" checked> I’ll be there myself</label>
+        <div id="fr-people" class="stack" style="gap:12px"></div>
+        <div><button type="button" class="btn ghost small" data-act="fair-rep-add">+ Add a representative</button></div></section>
       ${(x.questions || []).map(q => `<fieldset class="panel stack" style="gap:8px" id="svq-${esc(q.id)}"><legend style="font-weight:700">${esc(q.label)}${q.required ? ' <span class="hint">(required)</span>' : ''}</legend>${q.hint ? `<span class="hint">${esc(q.hint)}</span>` : ''}${svInput(q)}</fieldset>`).join('')}
       <label class="hp" aria-hidden="true">Leave this blank<input id="fr-hp" tabindex="-1" autocomplete="off"></label>
       <span class="hint">We’ll keep your contact details so our officers can reach you about this fair and future WFA events. They aren’t shown publicly.</span>
@@ -10368,6 +10394,10 @@ document.addEventListener('click', async ev => {
     case 'fair-move-q': { readFairDraft(); const q = ui.fairDraft.questions, i = +t.dataset.i, j = i + +t.dataset.d; if (q[j]) [q[i], q[j]] = [q[j], q[i]]; render(); ui.dirtyForm = true; break; }
     case 'fair-del': readFairDraft(); await act(async () => must(await sb.from('fair_firms').delete().eq('id', id)), 'Registration removed. Their contact stays in Contacts.'); break;
     case 'fair-csv': fairCsv(evById(id)); break;
+    case 'fair-reps-csv': fairRepsCsv(evById(id)); break;
+    case 'fair-rep-add': { const box = document.getElementById('fr-people'); if (box.children.length + (document.getElementById('fr-self').checked ? 1 : 0) >= 20){ toast('That’s the most one registration can list.'); break; }
+      box.insertAdjacentHTML('beforeend', fairRepRow()); box.lastElementChild.querySelector('input').focus(); fairRepCount(); ui.dirtyForm = true; break; }
+    case 'fair-rep-rm': t.closest('.fr-rep').remove(); fairRepCount(); break;
     case 'sv-new': ui.svResults = null; ui.svDraft = { id: '', title: '', descr: '', closes: '', show_home: true, show_leaderboard: true, email: true, status: 'draft', reminders: [], remPast: [], questions: [svNewQ('single')] }; render(); window.scrollTo(0, 0); break;
     case 'sv-edit': { const sv = svById(id); if (!sv) break; ui.svResults = null;
       ui.svDraft = { id: sv.id, title: sv.title, descr: sv.descr || '', closes: mtLocalInput(sv.closes_at), show_home: sv.show_home, show_leaderboard: sv.show_leaderboard, status: sv.status, emailed_at: sv.emailed_at || null, email: false, reminders: (sv.remind_at || []).filter(x => Date.parse(x) > Date.now()).sort().map(mtLocalInput), remPast: (sv.remind_at || []).filter(x => Date.parse(x) <= Date.now()).sort(), questions: JSON.parse(JSON.stringify(sv.questions || [])) };
@@ -12247,6 +12277,12 @@ async function handleSubmit(f, v, err){
     if (!p.org) return err('fr-err', 'Add the name of your firm.');
     if (!p.name) return err('fr-err', 'Add your name.');
     if (!EMAIL_RE.test(p.email)) return err('fr-err', 'Enter a valid email address.');
+    p.people = [...f.querySelectorAll('.fr-rep')].map(b => ({ name: b.querySelector('.fr-rep-name').value.trim(), title: b.querySelector('.fr-rep-title').value.trim(), email: b.querySelector('.fr-rep-email').value.trim().toLowerCase() })).filter(x => x.name || x.title || x.email);
+    if (p.people.some(x => !x.name)) return err('fr-err', 'Add a name for each representative, or remove the ones you don’t need.');
+    const badRep = p.people.find(x => x.email && !EMAIL_RE.test(x.email)); if (badRep) return err('fr-err', `Check the email for ${badRep.name}, or leave it blank.`);
+    if (document.getElementById('fr-self').checked) p.people.unshift({ name: p.name, title: p.title, email: p.email });
+    if (p.people.length > 20) return err('fr-err', 'You can list up to 20 people.');
+    p.reps = Math.max(p.reps, p.people.length);
     if (p.website && !(p.website = jobUrl(p.website))) return err('fr-err', 'That website doesn’t look right. Use an address like example.com, or leave it blank.');
     f.querySelectorAll('fieldset').forEach(b => b.style.borderColor = '');
     const answers = readSurveyAnswers(f, x), bad = (id, m) => { const box = document.getElementById('svq-' + id); if (box){ box.style.borderColor = 'var(--danger)'; box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return err('fr-err', m); };
