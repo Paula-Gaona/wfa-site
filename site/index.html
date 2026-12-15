@@ -1880,7 +1880,7 @@ const PRO_WAYS = ['Guest speaker or panel', 'Workshop or technical training', 'C
   'Referring students or sharing openings at my firm', 'Introducing the club to my firm', 'Something else (tell us below)'];
 const RESUME_BOOK_WAY = 'Receiving our resume book';
 const FIRM_WAYS = [RESUME_BOOK_WAY, 'Career fairs and recruiting events', 'Info session or recruiting night', 'Sharing internships and full-time jobs',
-  'Office visit or excursion', 'Firm-led workshop or training', 'Sponsoring a case competition', 'Event sponsorship (food, venue, materials)',
+  'Office visit or excursion', 'Firm-led workshop or training', 'Sponsoring a case competition', 'Event sponsorship (catering costs, venue, materials)',
   'Funding for competitions, travel, software, or treks', 'Something else (tell us below)'];
 // Each card's "I'm interested" button checks the matching box on the form: [professional choice, firm choice].
 const PARTNER_WAYS = [
@@ -1892,7 +1892,7 @@ const PARTNER_WAYS = [
   ['Share internships and jobs', 'Send openings and we’ll get them to members whose interests match.', ['Referring students or sharing openings at my firm', 'Sharing internships and full-time jobs']],
   ['Coffee chats and mentoring', 'Give a student 20 minutes of advice, or mentor someone through recruiting season.', ['Coffee chats and informational interviews', null]],
   ['Case competition sponsor or judge', 'Write a case, judge finalists, or sponsor prizes.', ['Judging a case or stock pitch competition', 'Sponsoring a case competition']],
-  ['Sponsorship', 'Help cover event costs, software, travel to competitions, or treks.', [null, 'Event sponsorship (food, venue, materials)']]
+  ['Sponsorship', 'Help cover event costs, software, travel to competitions, or treks.', [null, 'Event sponsorship (catering costs, venue, materials)']]
 ];
 // "When works best" on the Partner form (optional): the next 9 months, and a weekday grid from 8 AM to 8 PM in
 // half hours that they click or drag across (same painting as the members' Availability page).
@@ -5635,7 +5635,7 @@ const PLAN_DEFAULTS = {
     ['Write the description and send the event to a president to post; team registration opens once it’s posted', -42],
     ['Promote it (flyers, social media, class announcements; only once it’s posted)', -35],
     ['Close team registration', -10], ['Release the case to teams', -7], ['Finalize the schedule and judging rubric', -7],
-    ['Order food for teams and judges', -7], ['Confirm logistics with judges', -3], ['Set the check-in code', -1],
+    ['Order UVU catering for teams and judges', -7], ['Confirm logistics with judges', -3], ['Set the check-in code', -1],
     ['Announce winners and award prizes', 1], ['Thank judges and sponsors', 2], ['Post a recap with photos', 3]],
   career_fair: [
     ['Coordinate with the UVU Career Center and pick a few possible dates', -70], ['Reserve the place and time through Todd, with an estimated guest count', -61],
@@ -5654,7 +5654,7 @@ const PLAN_DEFAULTS = {
     ['Pick the activity and a few possible dates', -28], ['Reserve the place and time through Todd, with an estimated guest count', -21],
     ['Write the description, set the RSVP maximum, and post the event', -14],
     ['Plan activities', -10], ['Make a flyer and post it on social media (only once it’s posted)', -10],
-    ['Email members about the event', -7], ['Order food', -5], ['Buy supplies and decorations', -3], ['Set the check-in code', -1],
+    ['Email members about the event', -7], ['Order UVU catering', -5], ['Buy supplies and decorations', -3], ['Set the check-in code', -1],
     ['Send a reminder email', -1], ['Post a recap with photos', 2]],
   officer_meeting: [
     ['Reserve a room', -7], ['Write the agenda', -3], ['Send the agenda to officers', -1], ['Take notes and post action items', 0],

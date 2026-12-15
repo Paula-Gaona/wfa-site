@@ -30,7 +30,7 @@ create table if not exists public.fair_firms (
 );
 -- Every page starts with an optional question about donating. Officers can change or remove it.
 alter table public.fair_reg alter column intro set default '';
-alter table public.fair_reg alter column questions set default $q$[{"id": "donate", "type": "single", "label": "Would your firm like to support WFA with a donation?", "hint": "Completely optional, and it doesn’t affect your table.", "required": false, "other": false, "options": ["Yes, please contact me about it", "Maybe, send me more information", "We’d like to give something else, like prizes", "Not this time"]}]$q$::jsonb;
+alter table public.fair_reg alter column questions set default $q$[{"id": "donate", "type": "single", "label": "Would your firm like to support WFA with a donation?", "hint": "Completely optional, and it doesn’t affect your table.", "required": false, "other": false, "options": ["Yes, please contact me about it", "Maybe, send me more information", "Not this time"]}]$q$::jsonb;
 -- Pages made before this, if nobody has edited them yet.
 update public.fair_reg set questions = default where updated_by = '';
 -- Tables are free in Spring 2027 only, so only fairs held that semester start with a line saying so.
