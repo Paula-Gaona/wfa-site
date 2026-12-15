@@ -19,6 +19,8 @@
 //   * emails officers scheduled in the email builder, once their time comes (see 89-email-drafts-and-scheduling.sql)
 //   * a summary email when chat messages sit unread for over an hour (see 42-chats.sql; works even when the
 //     event emails are off)
+//   * a confirmation to each firm that registers for a career fair, with its private link (see
+//     135-fair-confirmation-email.sql; sent as soon as it registers, even when the event emails are off)
 // Each member chooses email and/or notification per kind in Notification settings (members.notify). By default,
 // someone who gets a kind as a notification on a device doesn't also get the email for it.
 // Each person gets their own email that greets them by first name (sent 100 at a time with Resend's batch API).
@@ -150,13 +152,37 @@ const PREP: Record<string, string[]> = {
   ],
 };
 
-function htmlEmail(bodyHtml: string, button: { label: string; url: string }, footer: string) {
+function htmlEmail(bodyHtml: string, button: { label: string; url: string }, footer: string, after = '') {
   return `<div style="font-family:Arial,Helvetica,sans-serif;width:100%;color:#14231a">
   <div style="background:#123622;color:#ffffff;padding:14px 20px;font-weight:bold;letter-spacing:.08em;text-align:center;border-bottom:2px solid #b8923a">WOLVERINE FINANCE ASSOCIATION</div>
   <div style="padding:20px;font-size:15px;line-height:1.55">${bodyHtml}
-    <p style="margin:24px 0"><a href="${escHtml(button.url)}" style="background:#1f4d2e;color:#ffffff;padding:12px 22px;border-radius:3px;text-decoration:none;font-weight:bold;display:inline-block">${escHtml(button.label)}</a></p></div>
+    <p style="margin:24px 0"><a href="${escHtml(button.url)}" style="background:#1f4d2e;color:#ffffff;padding:12px 22px;border-radius:3px;text-decoration:none;font-weight:bold;display:inline-block">${escHtml(button.label)}</a></p>${after}</div>
   <div style="padding:0 20px 20px;font-size:12px;color:#5e6b60">${footer}</div>
 </div>`;
+}
+
+// The confirmation a firm gets after registering for a career fair.
+type FairFirm = { org: string; name: string; reps: number; people: { name: string }[]; edit_token: string };
+type FairEvent = { title: string; date: string; start_time: string; end_time: string; loc: string };
+function fairConfirmEmail(f: FairFirm, ev: FairEvent, intro: string, site: string) {
+  const start = mtMs(ev.date, ev.start_time), end = mtMs(ev.date, ev.end_time), url = `${site}/#fair/edit/${f.edit_token}`, contact = `${site}/#contact`;
+  const names = (f.people || []).map((p) => p.name), more = Math.max(0, f.reps - names.length);
+  const list = [...names, ...(more && names.length ? [`${more} more not named yet`] : [])];
+  const who = !names.length ? 'no names yet' : list.length > 2 ? `${list.slice(0, -1).join(', ')}, and ${list[list.length - 1]}` : list.join(' and ');
+  const facts = [['When', `${fmtDay(start)}, ${fmtTime(start)} to ${fmtTime(end)} (Mountain Time)`], ['Where', ev.loc || 'To be announced'], ['People coming', `${f.reps} (${who})`]];
+  const hello = `Hi ${f.name.trim().split(/\s+/)[0]},`, thanks = `Thank you for registering ${f.org} for ${ev.title}. We're glad to have you!`;
+  const use = `Use your private link to update your registration, any time until the fair. You can change who's coming (up to 3 people) and what you're hiring for, or cancel if you can't make it.`;
+  const share = 'Anyone with this link can change your registration, so please only share it with your team.';
+  const bye = 'We look forward to seeing you there!', sign = 'Wolverine Finance Association';
+  const note = "You're getting this because this email address was used to register for a WFA career fair. If that wasn't you, please tell us on our Contact page.";
+  const p = (html: string) => `<p style="margin:0 0 12px">${html}</p>`;
+  return {
+    subject: `You're registered: ${ev.title} on ${fmtDay(start).replace(/^\w+, /, '')}`.replace(/[\r\n]+/g, ' '),
+    html: htmlEmail(p(escHtml(hello)) + p(escHtml(thanks)) + p(facts.map(([k, v]) => `<strong>${k}:</strong> ${escHtml(v)}`).join('<br>'))
+      + (intro ? `<p style="margin:0 0 12px;white-space:pre-wrap">${escHtml(intro)}</p>` : '') + p(escHtml(use)), { label: 'Update Registration', url }, escHtml(note),
+      p(escHtml(share)) + p(`If you have a question, reach us through our <a href="${escHtml(contact)}" style="color:#1f4d2e">Contact page</a>.`) + p(escHtml(bye)) + p(escHtml(sign))),
+    text: [hello, thanks, facts.map(([k, v]) => `${k}: ${v}`).join('\n'), intro, use, `Update Registration: ${url}`, share, `If you have a question, reach us through our Contact page: ${contact}`, bye, sign, note].filter(Boolean).join('\n\n'),
+  };
 }
 // Sends up to 100 separate emails in one request.
 async function resendBatch(emails: Record<string, unknown>[]) {
@@ -394,6 +420,24 @@ ${lastNote}`
           await db.from('event_requests').update({ nudged_at: new Date().toISOString() }).eq('event_id', r.event_id);
       }
     }
+
+    // Career fair registrations (see 135-fair-confirmation-email.sql): email each firm its confirmation and private link.
+    // Claimed on the row first so it only goes out once; if sending fails, the next run tries again, for up to a day.
+    try {
+      const { data: firms } = await db.from('fair_firms').select('id, event_id, org, name, email, reps, people, edit_token').is('confirm_sent_at', null).is('canceled_at', null)
+        .gte('created_at', new Date(Date.now() - DAY).toISOString()).order('created_at').limit(50);
+      for (const f of firms || []) {
+        const { data: ev } = await db.from('events').select('title, date, start_time, end_time, loc').eq('id', f.event_id).single();
+        const { data: reg } = await db.from('fair_reg').select('intro').eq('event_id', f.event_id).maybeSingle();
+        if (!ev) continue;
+        const mail = fairConfirmEmail(f, ev, String(reg?.intro || '').trim(), site);
+        const { data: mine } = await db.from('fair_firms').update({ confirm_sent_at: new Date().toISOString() }).eq('id', f.id).is('confirm_sent_at', null).select('id');
+        if (!mine?.length) continue;   // another run has it
+        const r = await resendBatch([{ to: [f.email], subject: mail.subject, html: mail.html, text: mail.text }]);
+        if (!r.ok) await db.from('fair_firms').update({ confirm_sent_at: null }).eq('id', f.id);
+        await new Promise((res) => setTimeout(res, 600));   // stay under Resend's rate limit
+      }
+    } catch (_) { /* not set up yet (135-fair-confirmation-email.sql) */ }
 
     // New questions (Contact page) and partner inquiries (Partner with us): tell the presidents and the Communications
     // branch once each (see 54-question-notifications.sql). Works even when the event emails are off.
