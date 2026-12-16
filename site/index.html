@@ -296,7 +296,9 @@ main{padding-block:36px 64px}
 .helper{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);background:var(--tint,transparent);border-left:3px solid var(--gold,#B8923A);padding:4px 8px;margin-top:4px}
 .helper.same{border-left-color:var(--brand)}
 .desc-preview{border:1px dashed var(--line);border-radius:var(--radius);padding:10px 12px;background:var(--surface,transparent)}
-.speaker-card{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.speaker-card{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;display:flow-root}
+.spk-fold>summary{cursor:pointer}
+.speaker-photo{float:left;width:84px;height:84px;border-radius:50%;object-fit:cover;object-position:50% 25%;margin:0 14px 6px 0}
 .firm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
 .rsvp-times{border-left:4px solid var(--gold,#B8923A);padding:8px 12px;background:var(--tint,transparent);border-radius:2px}
 .sem-row{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
@@ -909,6 +911,7 @@ async function load(){
     evQuestions: signed && sb.from('event_questions').select('*').order('created_at'),
     eventRoles: off && t('event_roles'),
     eventGuides: off && t('event_guides'),
+    spkPages: off && t('speaker_pages'),   // speakers' private pages and what they've sent (139-speaker-pages.sql)
     volBoard: signed && sb.rpc('volunteer_board'),
     volLog: off && t('volunteer_log'),
     headcount: off && t('event_headcount'),
@@ -1017,6 +1020,7 @@ async function load(){
   db.leads = Array.isArray(R.leads) ? R.leads : null;   // instructors and offices to ask about class visits (126-class-outreach.sql)
   db.visits = (Array.isArray(R.visits) ? R.visits : []).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
   db.headcount = {}; (Array.isArray(R.headcount) ? R.headcount : []).forEach(x => db.headcount[x.event_id] = +x.extra || 0);
+  db.spkPages = Array.isArray(R.spkPages) ? R.spkPages : [];
   db.guides = {}; (Array.isArray(R.eventGuides) ? R.eventGuides : []).forEach(x => { db.guides[x.event_id] = x.data && typeof x.data === 'object' ? x.data : {}; });
   db.vol = R.volBoard && typeof R.volBoard === 'object' && !Array.isArray(R.volBoard) ? R.volBoard : null; db.volLog = Array.isArray(R.volLog) ? R.volLog : [];
   db.roles = {}; db.roleSeats = {}; (Array.isArray(R.eventRoles) ? R.eventRoles : []).forEach(x => { db.roles[x.event_id] = Array.isArray(x.roles) ? x.roles : []; db.roleSeats[x.event_id] = !!x.count_seats; });
@@ -3346,6 +3350,164 @@ function viewFairFirm(){
       <div class="err" id="fr-cancel-err"></div></section>`);
 }
 
+/* ---------- Speaker pages: a private link for each confirmed speaker or panelist (139-speaker-pages.sql) ---------- */
+const spkPage = (evId, pid) => (db.spkPages || []).find(x => x.event_id === evId && x.person_id === pid);
+const spkLink = x => SITE_URL + '/#speaker/' + x.token;
+// What they've sent on their page, in the same words as the "Sent us" ticks. gpGot adds the ones an officer ticked.
+function spkGot(x){ if (!x) return []; const i = x.info || {}; return [(x.slides_path || i.slides_link || i.slides_none) && 'slides', x.headshot_path && 'headshot', i.bio && 'bio', (i.needs || i.needs_none) && 'needs', i.linkedin_ok && 'linkedin'].filter(Boolean); }
+const gpGot = (evId, p) => [...new Set([...(p.got || []), ...spkGot(spkPage(evId, p.id))])];
+async function spkEnsure(evId, pids){
+  const need = pids.filter(pid => !spkPage(evId, pid)); if (!need.length) return;
+  must(await sb.from('speaker_pages').upsert(need.map(pid => ({ event_id: evId, person_id: pid })), { onConflict: 'event_id,person_id', ignoreDuplicates: true }));
+  const rows = must(await sb.from('speaker_pages').select('*').eq('event_id', evId)) || [];
+  if (rows.length) db.spkPages = (db.spkPages || []).filter(x => x.event_id !== evId).concat(rows);
+}
+// Does the event page already have what they sent? Anything they left blank doesn't count.
+function spkOnEvent(x){
+  const i = x.info || {}, sp = ((evById(x.event_id) || {}).speakers || []).find(o => o.name === i.name);
+  return !!sp && ['title', 'company', 'bio'].every(k => !i[k] || (sp[k] || '') === i[k]) && (x.headshot_path ? !!sp.photo && (x.shown || {}).headshot === x.headshot_path : !sp.photo);
+}
+function spkRow(e, p){
+  if (!hasSpkPage(e)) return '';
+  const x = spkPage(e.id, p.id), sent = ((guideOf(e.id).sent || {}).page || {})[p.id], fresh = x && x.filled_at && !spkOnEvent(x);
+  return `<div class="row" style="gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:6px">${x && x.filled_at ? `<button class="btn ${fresh ? '' : 'ghost '}small" data-act="spk-open" data-id="${e.id}" data-pid="${p.id}">See what they sent</button>` : ''}${x ? `<button class="btn ghost small" data-act="spk-copy" data-id="${x.token}">Copy their link</button>` : ''}
+    <span class="hint">${x && x.filled_at ? `Their page: updated ${fmtStamp(x.filled_at)}${fresh ? (x.shown ? '. <strong>They changed something</strong>' : '. <strong>Not on the event page yet</strong>') : ''}` : sent ? `Page link sent ${fmtDay(sent)}${x && x.due ? `, due ${fmtDay(x.due)}` : ''}. Nothing filled in yet` : 'They haven’t been sent their page yet'}</span></div>`;
+}
+const YN = { yes: 'Yes', no: 'No' };
+function spkModal(evId, pid){
+  const e = evById(evId), x = spkPage(evId, pid), p = guidePeople(evId).find(n => n.id === pid); if (!e || !x || !p) return;
+  const i = x.info || {}, on = spkOnEvent(x), link = u => /^https?:\/\//i.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : '', row = (k, val) => `<dt>${k}</dt><dd style="white-space:pre-wrap">${val || '<span class="hint">Not yet</span>'}</dd>`;
+  showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3 style="margin:0">${esc(i.name || gpName(p))}</h3><div class="hint">${esc(e.title)} · updated ${fmtStamp(x.filled_at)}</div></div>
+    ${x.headshot_path ? `<div class="row" style="gap:12px;align-items:center"><img id="spk-img" alt="Their headshot" style="width:110px;height:110px;object-fit:cover;object-position:50% 25%;border-radius:50%;background:var(--line)"><button class="btn ghost small" data-act="spk-file" data-id="${esc(x.headshot_path)}">Open the full headshot</button></div>` : ''}
+    <dl class="facts">${row('Name', esc(i.name))}${row('Title', esc(i.title))}${row('Company', esc(i.company))}${row('Bio', esc(i.bio))}${x.headshot_path ? '' : row('Headshot', '')}
+      ${row('LinkedIn', link(i.linkedin))}${row('Show a LinkedIn QR code', YN[i.linkedin_ok])}${row('Dietary and accommodations', esc(i.needs) || (i.needs_none ? 'None' : ''))}
+      ${row('Photos okay', YN[i.photos])}${row('Recording okay', YN[i.record])}${e.cat === 'panel' ? '' : row('Topic', esc(i.topic)) + row('Slides', x.slides_path ? `<button class="btn ghost small" data-act="spk-file" data-id="${esc(x.slides_path)}">Open ${esc(x.slides_name)}</button>` : link(i.slides_link) || (i.slides_none ? 'Not using slides' : '')) + row('Needs in the room', esc(i.room) || 'Nothing listed')}</dl>
+    <div class="panel stack" style="gap:8px;padding:12px 14px">${on ? '<div><span class="tag ok">On the event page</span></div>' : `<div><button class="btn small" data-act="spk-show" data-id="${evId}" data-pid="${pid}">${x.shown ? 'Show the changes on the event page' : 'Use on the event page'}</button></div>`}
+      <span class="hint">${on ? 'The event page has their latest name, title, company, bio, and headshot.' : `This puts their name, title, company, bio, and headshot on the event page, and updates the guide’s list to match.${e.draft ? ' People see it once the event is posted.' : ' The event is posted, so it shows right away.'}`} Everything else stays with officers.</span></div></div>`);
+  if (x.headshot_path) sb.storage.from('speaker-files').createSignedUrl(x.headshot_path, 600).then(r => { const im = document.getElementById('spk-img'); if (im && r.data) im.src = r.data.signedUrl; }, () => {});
+}
+async function spkShow(evId, pid){
+  const x = spkPage(evId, pid), e = evById(evId); if (!x || !e) return;
+  const nm = (x.info || {}).name, was = x.shown || {}; let made = '';
+  const done = await act(async () => {
+    let photo = x.headshot_path && was.headshot === x.headshot_path ? was.photo || '' : '';
+    if (x.headshot_path && !photo){
+      const file = must(await sb.storage.from('speaker-files').download(x.headshot_path)), small = await (await fetch(await photoJpeg(file, 700))).blob();
+      made = crypto.randomUUID() + '.jpg'; must(await sb.storage.from('speaker-photos').upload(made, small, { contentType: 'image/jpeg' }));
+      photo = sb.storage.from('speaker-photos').getPublicUrl(made).data.publicUrl;
+    }
+    const r = await sb.rpc('show_speaker_page', { p_token: x.token, p_photo: photo });
+    if (r.error || r.data !== 'ok'){ if (made) try { await sb.storage.from('speaker-photos').remove([made]); } catch (_) {} throw r.error || new Error(r.data === 'err:gone' ? 'They aren’t marked confirmed on the guide anymore.' : 'That didn’t work. Refresh and try again.'); }
+    if (was.photo && was.photo !== photo) try { await sb.storage.from('speaker-photos').remove([was.photo.split('/').pop()]); } catch (_) {}
+    await logChange('Put ' + nm + '’s details on “' + e.title + '”');
+  }, nm + ' is on the event page');
+  if (done) closeModal();
+}
+// A picture as a JPEG no bigger than max pixels on its longest side (white behind anything see-through).
+function photoJpeg(file, max){
+  return new Promise((res, rej) => { const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .9)); };
+    img.onerror = rej; img.src = url; });
+}
+// The speaker's side. ui.spk = what each page loaded; ui.spkFile = a headshot or slides picked but not saved yet ('' = removed).
+const SPK_DECK = { pdf: 'application/pdf', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
+function spkHeadBox(x){
+  const f = (ui.spkFile || {}).head, has = f || (f !== '' && x.headshot);
+  return `${f ? `<img src="${f}" alt="Your headshot" style="width:110px;height:110px;object-fit:cover;object-position:50% 25%;border-radius:50%">` : has ? '<div><span class="tag ok">We have your headshot</span></div>' : ''}
+    <div class="row" style="gap:8px"><label class="btn ghost small" style="cursor:pointer;margin:0">${has ? 'Use a different one' : 'Choose a photo'}<input type="file" id="sp-head" accept="image/*" hidden></label>${has ? '<button type="button" class="btn ghost small" data-act="spk-rm" data-k="head">Remove</button>' : ''}</div>`;
+}
+function spkDeckBox(x){
+  const f = (ui.spkFile || {}).deck, has = f || (f !== '' && x.slides);
+  return `${has ? `<span><span class="tag ok">${f ? 'Ready to send' : 'We have your slides'}</span> ${esc(f ? f.name : x.slides)}</span>` : ''}
+    <div class="row" style="gap:8px"><label class="btn ghost small" style="cursor:pointer;margin:0">${has ? 'Use a different file' : 'Choose a file'}<input type="file" id="sp-deck" accept=".pdf,.ppt,.pptx" hidden></label>${has ? '<button type="button" class="btn ghost small" data-act="spk-rm" data-k="deck">Remove</button>' : ''}</div>`;
+}
+function viewSpeaker(){
+  const token = location.hash.slice(1).split('/')[1] || '', got = ui.spk || (ui.spk = {});
+  const page = (eyebrow, title, body) => `<div class="view" style="max-width:46rem"><section class="page-head"><div class="eyebrow">${eyebrow}</div><h1 class="page">${title}</h1></section>${body}</div>`;
+  const gone = page('Guest speakers', 'We couldn’t find that page', '<p class="muted">The link may be mistyped or out of date. Reply to the email it came in, or <a href="#contact">contact us</a>, and we’ll help.</p>');
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return gone;
+  if (got[token] === undefined){
+    got[token] = null; ui.spkFile = {};
+    const done = x => { got[token] = x; if (route() === 'speaker') render(); };
+    sb.rpc('get_speaker_page', { p_token: token }).then(r => done(r.error ? 'down' : r.data || false), () => done('down'));
+  }
+  const x = got[token];
+  if (x === null) return '<div class="view"><p class="muted">Loading…</p></div>';
+  if (x === 'down') return page('Guest speakers', 'This page didn’t load', '<p class="muted">Refresh to try again, or reply to the email the link came in.</p>');
+  if (!x) return gone;
+  const panel = x.cat === 'panel', i = { name: x.name, title: x.job, company: x.company, ...(x.info || {}) }, e = { date: x.date, start: String(x.start || '').slice(0, 5), end: String(x.end || '').slice(0, 5), loc: x.loc, dress: x.dress, dressNote: x.dress_note };
+  const eyebrow = panel ? 'Panelist' : 'Guest speaker', who = x.contact && x.contact.email ? `${esc(x.contact.name || 'Your officer contact')}, <a href="mailto:${esc(x.contact.email)}">${esc(x.contact.email)}</a>` : 'Reply to the email this link came in';
+  if (!x.can_edit) return page(eyebrow, esc(x.title), '<div class="panel"><p style="margin:0">This event is over. Thank you for being part of it!</p></div>');
+  const T = panel ? panelTimes(x.target || x.n, x.sched, evDur(e)) : null, talk = panel ? T.m.talk : +x.talk || talkDefault(e, x.n || 1), due = x.due || '', sdue = spkSlidesDue(x.date, due), by = d => d && d >= todayIso() ? 'by ' + niceDay(d) : 'as soon as you can';
+  const left = [[!i.bio, 'your bio', due], [!x.headshot, 'your headshot', due], [!(i.needs || i.needs_none), 'dietary restrictions or accommodations', due], [!i.linkedin_ok, 'whether we can show your LinkedIn QR code', due], [!i.photos || !i.record, 'whether photos and recording are okay', due],
+    ...(panel ? [] : [[!i.topic, 'your topic', due], [!(x.slides || i.slides_link || i.slides_none), 'a first draft of your slides, if you’re using them', sdue]])].filter(n => n[0]);
+  const yn = (id, val, label, hint) => `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ''}<select id="${id}"><option value="">Choose…</option><option value="yes" ${val === 'yes' ? 'selected' : ''}>Yes</option><option value="no" ${val === 'no' ? 'selected' : ''}>No</option></select></label>`;
+  const fold = (title, md, open) => `<details class="panel spk-fold" ${open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL))}</div></details>`;
+  const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${panelParts(talk).map(([l]) => '- ' + (PANEL_PARTS_YOU[l] || l)).join('\n')}\n\nNo slides are needed. Our host will then ask each panelist about:\n${PANEL_HOST_QS.map(q => '- ' + q).join('\n')}` : talkOutline(talk).replace(/^## .*\n/, '').replace('cover the four points above in about', 'fill about');
+  return page(eyebrow, esc(x.title), `<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
+    <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel ? '' : ', then Q&A'}</dd>
+      ${dressLine(e) ? `<dt>What to wear</dt><dd>${esc(dressLine(e))}</dd>` : ''}<dt>Questions?</dt><dd>${who}</dd></dl></section>
+    ${(x.questions || []).length ? fold('Questions from students', 'These are the questions students will ask you during the Q&A:\n' + x.questions.map(q => '- ' + String(q).replace(/\s+/g, ' ')).join('\n'), true) : ''}
+    ${fold('Schedule', (panel ? panelSched(e, T) : guestSched(e, talk, Math.max(1, x.n))).join('\n'))}
+    ${fold('Parking and arrival', panel ? parkingMd(e, 25, 10) : parkingMd(e, 20, 15))}
+    ${fold(panel ? 'What to cover in your talk' : 'Optional outline for your talk', cover)}
+    <div class="${left.length ? 'notice' : 'panel'}"><span>${left.length ? `<strong>Still to send:</strong><ul style="margin:4px 0 0;padding-left:1.2rem">${left.map(([, what, d]) => `<li>${what.charAt(0).toUpperCase() + what.slice(1)} <span class="hint">· ${by(d)}</span></li>`).join('')}</ul>` : '<strong>We have everything we need.</strong> You can still change anything below until the event.'}</span></div>
+    <form class="stack" id="f-speaker" data-token="${esc(token)}" style="gap:16px" novalidate>
+      <section class="panel stack" style="gap:12px"><div><h3 style="margin:0">About you</h3><span class="hint">This goes on our flyers and the event page.</span></div>
+        <label>Name<input id="sp-name" maxlength="120" value="${esc(i.name || '')}"></label>
+        <div class="grid2"><label>Job title<input id="sp-title" maxlength="100" value="${esc(i.title || '')}"></label><label>Company<input id="sp-company" maxlength="100" value="${esc(i.company || '')}"></label></div>
+        <label>Short bio <span class="hint">Three or four sentences. Our host will also use it to introduce you.</span><textarea id="sp-bio" rows="5" maxlength="1500">${esc(i.bio || '')}</textarea></label>
+        <div class="stack" style="gap:8px"><div><strong>Headshot</strong> <span class="hint">JPG or PNG</span></div><div id="sp-head-box" class="stack" style="gap:8px">${spkHeadBox(x)}</div></div></section>
+      <section class="panel stack" style="gap:12px"><h3 style="margin:0">A few questions</h3>
+        <label>Dietary restrictions and accommodations <span class="hint">We’ll have food. Only our officers see this.</span><textarea id="sp-needs" rows="2" maxlength="600">${esc(i.needs || '')}</textarea></label>
+        <label class="check"><input type="checkbox" id="sp-needs-none" ${i.needs_none ? 'checked' : ''}> I don’t have any</label>
+        ${yn('sp-li-ok', i.linkedin_ok, 'Can we show a QR code to your LinkedIn as people arrive?', 'So students can connect with you')}
+        <label id="sp-li-box" ${i.linkedin_ok === 'yes' || i.linkedin ? '' : 'hidden'}>LinkedIn link<input id="sp-li" maxlength="300" placeholder="linkedin.com/in/yourname" value="${esc(i.linkedin || '')}"></label>
+        <div class="grid2">${yn('sp-photos', i.photos, 'Is it okay to take photos?')}${yn('sp-record', i.record, 'Is it okay to record?')}</div></section>
+      ${panel ? '' : `<section class="panel stack" style="gap:12px"><h3 style="margin:0">Your talk</h3>
+        <label>Topic <span class="hint">A sentence or two</span><textarea id="sp-topic" rows="2" maxlength="600">${esc(i.topic || '')}</textarea></label>
+        <div class="stack" style="gap:8px"><div><strong>Slides</strong> <span class="hint">Optional. PDF or PowerPoint, up to 50 MB. A first draft is fine, and you can replace it later.</span></div><div id="sp-deck-box" class="stack" style="gap:8px">${spkDeckBox(x)}</div></div>
+        <label>Or a link to your slides<input id="sp-deck-link" maxlength="1000" placeholder="https://" value="${esc(i.slides_link || '')}"></label>
+        <label class="check"><input type="checkbox" id="sp-deck-none" ${i.slides_none ? 'checked' : ''}> I’m not using slides</label>
+        <label>Anything you need in the room? <span class="hint">Optional. The room has a screen, a clicker, and microphones.</span><textarea id="sp-room" rows="2" maxlength="600">${esc(i.room || '')}</textarea></label></section>`}
+      <div class="err" id="sp-err"></div>
+      <div class="row" style="align-items:center;gap:10px"><button class="btn" type="submit">Save</button>${x.saved ? '<span class="tag ok">Saved</span>' : ''}<span class="hint">You can save what you have now and come back for the rest.</span></div></form>`);
+}
+document.addEventListener('change', async ev => {
+  const t = ev.target, form = t.closest && t.closest('#f-speaker'); if (!form) return;
+  const x = (ui.spk || {})[form.dataset.token], file = t.files && t.files[0], say = m => { document.getElementById('sp-err').textContent = m; }; if (!x) return; ui.dirtyForm = true;
+  if (t.id === 'sp-li-ok'){ document.getElementById('sp-li-box').hidden = t.value !== 'yes' && !document.getElementById('sp-li').value.trim(); return; }
+  if (t.id === 'sp-head' && file){ try { (ui.spkFile = ui.spkFile || {}).head = await photoJpeg(file, 1800); say(''); document.getElementById('sp-head-box').innerHTML = spkHeadBox(x); } catch (_) { say('We couldn’t read that photo. Try a JPG or PNG.'); } }
+  if (t.id === 'sp-deck' && file){
+    if (!SPK_DECK[file.name.split('.').pop().toLowerCase()]) return say('Slides need to be a PDF or PowerPoint file. For anything else, add a link instead.');
+    if (file.size > 50 * 1024 * 1024) return say('That file is over 50 MB. Add a link to it instead.');
+    (ui.spkFile = ui.spkFile || {}).deck = file; say(''); document.getElementById('sp-deck-none').checked = false; document.getElementById('sp-deck-box').innerHTML = spkDeckBox(x); }
+});
+async function spkSave(f){
+  const token = f.dataset.token, x = (ui.spk || {})[token], files = ui.spkFile || {}, say = m => { const el = document.getElementById('sp-err'); if (el) el.textContent = m; }; if (!x) return;
+  const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; }, on = id => !!(document.getElementById(id) || {}).checked; say('');
+  const p = { name: v('sp-name'), title: v('sp-title'), company: v('sp-company'), bio: v('sp-bio'), needs: v('sp-needs'), needs_none: on('sp-needs-none') && !v('sp-needs'), linkedin: v('sp-li') ? jobUrl(v('sp-li')) : '', linkedin_ok: v('sp-li-ok'), photos: v('sp-photos'), record: v('sp-record'),
+    topic: v('sp-topic'), slides_link: v('sp-deck-link') ? jobUrl(v('sp-deck-link')) : '', slides_none: on('sp-deck-none'), room: v('sp-room') };
+  if (!p.name) return say('Add your name.');
+  if (v('sp-li') && !p.linkedin) return say('Check the LinkedIn link. It should look like linkedin.com/in/yourname.');
+  if (p.linkedin_ok === 'yes' && !p.linkedin) return say('Add your LinkedIn link so we can make the QR code.');
+  if (v('sp-deck-link') && !p.slides_link) return say('Check the link to your slides.');
+  if (p.slides_link || files.deck || (files.deck !== '' && x.slides)) p.slides_none = false;
+  const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = files.head || files.deck ? 'Uploading…' : 'Saving…';
+  const stop = m => { btn.disabled = false; btn.textContent = 'Save'; say(m); };
+  const put = async (body, path, type) => { const r = await sb.storage.from('speaker-files').upload(path, body, { contentType: type }); if (r.error) throw r.error; return path; };
+  try {
+    if (files.head === '') p.headshot = ''; else if (files.head) p.headshot = await put(await (await fetch(files.head)).blob(), `${token}/headshot-${crypto.randomUUID()}.jpg`, 'image/jpeg');
+    if (files.deck === ''){ p.slides = ''; } else if (files.deck){ const ext = files.deck.name.split('.').pop().toLowerCase(); p.slides = await put(new Blob([files.deck], { type: SPK_DECK[ext] }), `${token}/slides-${crypto.randomUUID()}.${ext}`, SPK_DECK[ext]); p.slides_name = files.deck.name; }
+  } catch (_) { return stop('That file didn’t upload, so nothing was saved yet. Try again, or email it to us instead.'); }
+  let r; try { r = await sb.rpc('save_speaker_page', { p_token: token, p }); } catch (z) { r = { error: z }; }
+  if (r.error) return stop('That didn’t save. Check your connection and try again.');
+  if (r.data !== 'ok') return stop({ 'err:over': 'This event is over, so the page can’t be changed anymore.', 'err:gone': 'This page isn’t active anymore. Reply to the email the link came in and we’ll help.', 'err:link': 'Check the links. They should start with https://.' }[r.data] || 'That didn’t save. Refresh the page and try again.');
+  ui.spk[token] = { ...x, info: p, headshot: 'headshot' in p ? !!p.headshot : x.headshot, slides: 'slides' in p ? (p.slides ? p.slides_name : '') : x.slides, saved: true }; ui.spkFile = {}; ui.dirtyForm = false;
+  toast('Saved. Thank you!'); render(); if (can('officer')) load().then(() => { if (route() === 'speaker' && !ui.dirtyForm) render(); });
+}
+
 // Officer tools → Survey builder.
 // Officer tools → Survey results: every survey's results in one place (the builder links here too).
 function surveyResultsListBody(){
@@ -4895,13 +5057,15 @@ function arRow(g = {}){
 // Guest emails: what officers send speakers and other outside guests, in the order they go out.
 // [key, name, when it's sent]
 const GUEST_MAILS = [
-  ['invite', 'Official invitation', 'once the guest is confirmed'],
+  ['invite', 'Official invitation', '7 weeks before'],
+  ['page', 'Thank you, with the link to their page', 'once they say yes'],
   ['two_weeks', '2-week check-in', '2 weeks before'],
   ['one_week', '1-week check-in, with parking and arrival', '1 week before'],
   ['final', 'Final check-in', '3 days before'],
   ['thanks', 'Thank-you', 'after the event']
 ];
-const GM_NEEDS = { phone: ['one_week', 'final'], early: ['one_week', 'final'], guide: ['one_week'], talk: ['invite'] };
+const GM_NEEDS = { phone: ['one_week', 'final'], early: ['one_week', 'final'], guide: ['one_week'], talk: ['invite', 'page'] };
+const hasSpkPage = e => !!e && ['guest_speaker', 'panel'].includes(e.cat);   // events whose guests get their own page
 // What the invitation asks the speaker for: [key, label in the pop-up, thanks for it, the ask if it's still missing]
 const GM_ASKS = [
   ['slides', 'Draft slides (or they aren’t using slides)', 'your slides', '**A first draft of your slides**, if you’re using them, this week, so we can test them on the room’s system'],
@@ -4925,6 +5089,7 @@ function talkDefault(e, n){ const d = evDur(e) || 60; return Math.min(45, Math.m
 function guestMailDue(e){
   if (isPast(e)) return 'thanks';
   const d = Math.round((parseDay(e.date) - parseDay(todayIso())) / 864e5);
+  if (d > 17 && hasSpkPage(e)){ const sent = (guideOf(e.id).sent || {}).page || {}; if (guidePeople(e.id).some(p => p.status === 'confirmed' && !sent[p.id])) return 'page'; }
   return d <= 4 ? 'final' : d <= 10 ? 'one_week' : d <= 17 ? 'two_weeks' : 'invite';
 }
 const ORD_WORDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'], NUM_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
@@ -4993,48 +5158,43 @@ We would be glad to have you back.` };
 }
 function panelMailText(key, e, o, c){
   const g = guideOf(e.id), ok = guidePeople(e.id).filter(p => p.status === 'confirmed'), N = panelPlan(g.target || ok.length).n, T = panelTimes(N, g.sched, evDur(e)), t = T.m.talk, n = NUM_WORDS[N] || N;
-  let at = 0;
-  const sched = panelRows(T).map(([k, m, label]) => { const l = `- **${clockAt(e, at)}:** ${k === 'intro' ? 'The host welcomes everyone and introduces the panel' : k === 'talk' ? `Panelist talks, ${t} minutes each` : k === 'arrive' ? 'Students arrive and get food' : label} (${m} min)`; at += m; return l; }).join('\n')
-    + `\n- **${clockAt(e, at)}:** Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`;
+  const sched = panelSched(e, T).join('\n');
   const parts = panelParts(t).map(([l]) => '- ' + (PANEL_PARTS_YOU[l] || l)).join('\n'), hostQs = PANEL_HOST_QS.map(q => '- ' + q).join('\n');
   const len = T.total === 120 ? 'Two hours' : T.total === 90 ? 'An hour and a half' : T.total === 60 ? 'One hour' : `${T.total} minutes`;
   if (key === 'invite') return { subject: 'Invitation to join our panel: {event}', closing: 'Sincerely,', body:
-`Dear {first},
+`Hi {first},
 
-On behalf of the Wolverine Finance Association at Utah Valley University’s Woodbury School of Business, I am writing to invite you to join a panel of ${n} finance professionals speaking to our members.
+On behalf of the Wolverine Finance Association at Utah Valley University’s Woodbury School of Business, I’d like to invite you to join a panel of ${n} finance professionals speaking to our members.
 
-The Association serves finance students at every level, from first-year students exploring the field to seniors recruiting for internships and full-time roles. Our goal is to give them direct access to professionals who work in the business world, so they can make informed career decisions and prepare for them properly.
+We serve finance students at every level, from first-years exploring the field to seniors recruiting for internships and full-time roles. Our goal is to give them direct access to people who work in the business world.
 
-## Engagement details
+## The details
 - **Event:** {event}
-- **Format:** Panel discussion with Q&A
 - **Date and time:** ${c.when}
 - **Location:** ${c.loc}
+- **Format:** ${anA(t)} ${t}-minute talk from each panelist (no slides needed), then questions from our host and students
 - **Length:** ${len}, with up to ${GM_NETWORK} minutes of networking afterward
-- **Audience:** UVU finance students across all years
 
-## Schedule
-${sched}
+## What we’d love to hear about
+- What your field is, and what the day to day looks like
+- Your career path
+- Your advice for students
 
-## Your part
-A talk of about ${t} minutes. With ${n} panelists, we keep the talks timed so everyone gets equal time. We ask each panelist to cover:
-${parts}
+Please reply to let us know if you can join us on this date.` };
+  if (key === 'page') return { subject: 'Your panelist page for {event}', closing: 'Thank you,', body:
+`Hi {first},
 
-No slides are needed. We’ll show a slide with your name, title, and field while you speak.
+Thank you for agreeing to join our panel! We’re excited to have you on ${niceDay(e.date)}.
 
-Our host will then ask each panelist about:
-${hostQs}
+We made a page for you with the schedule, parking, and what to cover in your talk. It’s also where you can send us what we need:
 
-Questions from students follow.
+{page_link}
 
-## What we’ll need from you
-- A headshot and a short bio, for our marketing materials
-- Any accommodations you need, and any dietary restrictions (we’ll have food)
-- Your permission to display a QR code to your LinkedIn profile on screen, so students can connect with you. If that’s all right, please send your profile link
+- **{page_due}:** your bio, headshot, and any dietary restrictions or accommodations
 
-Please reply to confirm that you are able to join us on this date.
+You don’t need an account, and you can come back to the page anytime to add or change something. The link is private to you, so please don’t share it.
 
-We would be excited to host you.` };
+If you have any questions, just reply to this email.` };
   if (key === 'two_weeks') return { subject: '{event} is two weeks away', closing: 'Thank you,', body:
 `Hi {first},
 
@@ -5118,10 +5278,10 @@ function guestMailModal(id, key){
   const show = k => GM_NEEDS[k].includes(key) ? '' : ' hidden', due = guestMailDue(e);
   showModal(`<div class="modal-in stack" style="gap:14px"><button class="modal-x" data-act="close" aria-label="Close" style="float:right">×</button>
     <div><h3 style="margin:0">${panel ? 'Panelist emails' : ws ? 'Presenter emails' : 'Guest emails'}</h3><div class="hint">${esc(e.title)} · ${fmtDay(e.date)} at ${fmtTime(e.start)}</div></div>
-    <label>Which email<select id="gm-tpl" data-id="${id}">${GUEST_MAILS.filter(m => !ws || m[0] !== 'two_weeks').map(([k, name, when]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${name} (${when})${k === due ? ' · due now' : ''}</option>`).join('')}</select>
+    <label>Which email<select id="gm-tpl" data-id="${id}">${GUEST_MAILS.filter(m => (!ws || m[0] !== 'two_weeks') && (m[0] !== 'page' || hasSpkPage(e))).map(([k, name, when]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${name} (${when})${k === due ? ' · due now' : ''}</option>`).join('')}</select>
       <span class="hint">Each person gets their own email, which you send from your own inbox so replies come back to you.</span></label>
-    ${panel || ws ? '' : `<label data-gm="talk"${show('talk')}>Speech length <span class="hint">Minutes each speaker talks</span><input id="gm-talk" type="number" min="5" max="90" step="1" value="${talkDefault(e, n)}">
-      <span class="hint">The schedule and the speaker outline in the invitation are sized to this. ${evDur(e) ? `The event is ${evDur(e)} minutes: ${GM_ARRIVE} for people to arrive, ${GM_INTRO} for the introduction, and ${GM_WRAP} to wrap up. What’s left after the speech is Q&A.` : ''}</span></label>`}
+    ${panel || ws ? '' : `<label data-gm="talk"${show('talk')}>Speech length <span class="hint">Minutes each speaker talks</span><input id="gm-talk" type="number" min="5" max="90" step="1" value="${+guideOf(id).talk || talkDefault(e, n)}">
+      <span class="hint">${hasSpkPage(e) ? 'The invitation, and the schedule and outline on their page, are' : 'The schedule and the speaker outline in the invitation are'} sized to this. ${evDur(e) ? `The event is ${evDur(e)} minutes: ${GM_ARRIVE} for people to arrive, ${GM_INTRO} for the introduction, and ${GM_WRAP} to wrap up. What’s left after the speech is Q&A.` : ''}</span></label>`}
     <label data-gm="phone"${show('phone')}>${gr.length > 1 ? 'Phone number of the guide at the door' : 'Your phone number'}<input id="ar-phone" type="tel" data-vcheck="phone" maxlength="20" placeholder="(801) 555-0123" value="${esc(phone)}">
       <span class="hint">Guests text this number when they’ve parked or if they’re running late. It only goes in this email (and is remembered on this device).</span></label>
     <label data-gm="early"${show('early')}>Arrive how early<select id="ar-early">${AR_EARLY.map(([a, b]) => `<option value="${a}-${b}" ${a === early ? 'selected' : ''}>${b} to ${a} minutes before</option>`).join('')}</select>
@@ -5137,27 +5297,88 @@ document.addEventListener('change', ev => {
   const id = (document.querySelector('[data-act="gm-go"]') || {}).dataset?.id, e = evById(id), [a, b] = ev.target.value.split('-').map(Number), h = document.getElementById('ar-early-hint');
   if (e && h) h.textContent = 'About ' + arriveWindow(e, a, b) + '. A guide waits at the entrance for this window.';
 });
+// A guest speaker event's schedule, with clock times counted from the start, and the optional outline for the talk.
+function guestSched(e, talk, n){
+  const dur = evDur(e), qa = dur ? Math.max(0, dur - GM_FIXED - talk * n) : 15; let clock = 0;
+  const line = (mins, text) => { const l = `- **${clockAt(e, clock)}:** ${text}`; clock += mins; return l; };
+  return [line(GM_ARRIVE, `Students arrive and get food (${GM_ARRIVE} min)`), line(GM_INTRO, `The host introduces you (${GM_INTRO} min)`),
+    line(talk * n, n > 1 ? `Presentations (${n} speakers, ${talk} min each)` : `Your presentation (${talk} min)`),
+    qa ? line(qa, `Q&A (${qa} min)`) : '', line(GM_WRAP, `Wrap-up (${GM_WRAP} min)`),
+    line(GM_NETWORK, `Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`)].filter(Boolean);
+}
+function panelSched(e, T){
+  let at = 0;
+  return panelRows(T).map(([k, m, label]) => { const l = `- **${clockAt(e, at)}:** ${k === 'intro' ? 'The host welcomes everyone and introduces the panel' : k === 'talk' ? `Panelist talks, ${T.m.talk} minutes each` : k === 'arrive' ? 'Students arrive and get food' : label} (${m} min)`; at += m; return l; })
+    .concat(`- **${clockAt(e, at)}:** Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`);
+}
+function talkOutline(talk){ const t = talkSplit(talk); return `## Optional outline for your presentation
+This is one way to cover the four points above in about ${talk} minutes. Please feel free to approach it differently.
+
+**Background (about ${t.bg} min)**
+- Where you’re from and a bit about yourself (family, hobbies, interests, whatever you’re comfortable sharing)
+- Your school and career path at a glance
+
+**Career (about ${t.career} min)**
+- Key decisions or turning points that got you here
+- Skills that mattered most (technical and soft), the role your network played, and how you built it
+- A challenge you faced and how you worked through it
+- What a typical week looks like in your role
+- What you love about your role, and what’s hardest
+
+**Advice (about ${t.advice} min)**
+- What you wish you’d known starting out
+- What students should be doing now (classes, certifications, internships, involvement)
+- What you look for when adding someone to your team
+- How students can connect with you (LinkedIn, email, etc.)`; }
+// Parking and arrival, from the arrival email. phone: the number guests text, or words for it.
+function parkingMd(e, a, b, phone, guide){
+  const arr = MAIL_TEMPLATES.arrival[2];
+  let park = arr.slice(arr.indexOf('## When to arrive'), arr.indexOf('\n\nSee you soon')).replace('15 to 20 minutes early', `${b} to ${a} minutes early`).replace(/\{arrive\}/g, arriveWindow(e, a, b)).replace('[YOUR PHONE NUMBER]', phone || 'the phone number we’ll email you the week before').replace('text us and', `text ${phone || 'that number'} and`);
+  return guide ? park.replace('One of our club officers will be waiting', `${guide}, one of our officers, will be waiting`) : park;
+}
+// When a speaker's bio and headshot are due: 5 weeks before the event or a week after their link is sent, whichever is
+// sooner. If 5 weeks before has passed, or is less than 3 days away, they get the week. '' = as soon as they can.
+function spkDue(e, from = todayIso()){
+  const five = shiftDay(e.date, -35), week = shiftDay(from, 7), due = five >= shiftDay(from, 3) && five < week ? five : week;
+  return due < e.date ? due : '';
+}
+// Draft slides: 2 weeks before, but never sooner than the bio and headshot.
+const spkSlidesDue = (date, due) => { const two = shiftDay(date, -14); return !due ? '' : two < due ? due : two; };
+const anA = n => /^(8\d?|11|18)$/.test(n) ? 'An' : 'A';   // "An 8-minute talk"
+const niceDay = d => parseDay(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 // The subject and text of one guest email. o: { phone, a, b (arrive a to b minutes early), guide, talk, n (speakers), got (what they've sent) }.
 function guestMailText(key, e, o){
   const when = `${longDay(e.date)}, ${fmtTime(e.start)}${e.end ? ' to ' + fmtTime(e.end) : ''}`, loc = e.loc || 'UVU Keller Building', dur = evDur(e);
   const weekday = parseDay(e.date).toLocaleDateString('en-US', { weekday: 'long' });
   const qs = (db.evQuestions || []).filter(q => q.event_id === e.id && q.starred).sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));   // only the starred ones get asked
   const qList = qs.map(q => '- ' + q.question + ((q.speakers || []).length ? ' (for ' + q.speakers.join(', ') + ')' : '')).join('\n');
-  const arr = MAIL_TEMPLATES.arrival[2];
-  let park = arr.slice(arr.indexOf('## When to arrive'), arr.indexOf('\n\nSee you soon')).replace('15 to 20 minutes early', `${o.b} to ${o.a} minutes early`).replace(/\{arrive\}/g, arriveWindow(e, o.a, o.b)).replace('[YOUR PHONE NUMBER]', o.phone).replace('text us and', `text ${o.phone} and`);
-  if (o.guide) park = park.replace('One of our club officers will be waiting', `${o.guide}, one of our officers, will be waiting`);
+  const park = parkingMd(e, o.a, o.b, o.phone, o.guide);
   if (e.cat === 'panel') return panelMailText(key, e, o, { when, loc, weekday, park });
   if (e.cat === 'workshop') return wsMailText(key, e, o, { when, loc, weekday, park });
   if (key === 'invite'){
-    const t = talkSplit(o.talk), slides = shiftDay(e.date, -14), qa = dur ? Math.max(0, dur - GM_FIXED - o.talk * o.n) : 15;
-    // The schedule, with clock times counted from the event's start.
-    const at = m => { const [h, mm] = String(e.start || '00:00').split(':').map(Number), x = h * 60 + mm + m; return fmtTime(String(Math.floor(x / 60) % 24).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0')); };
-    let clock = 0; const line = (mins, text) => { const l = `- **${at(clock)}:** ${text}`; clock += mins; return l; };
-    const schedule = [line(GM_ARRIVE, `Students arrive and get food (${GM_ARRIVE} min)`), line(GM_INTRO, `The host introduces you (${GM_INTRO} min)`),
-      line(o.talk * o.n, o.n > 1 ? `Presentations (${o.n} speakers, ${o.talk} min each)` : `Your presentation (${o.talk} min)`),
-      qa ? line(qa, `Q&A (${qa} min)`) : '', line(GM_WRAP, `Wrap-up (${GM_WRAP} min)`),
-      line(GM_NETWORK, `Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`)].filter(Boolean).join('\n');
+    const slides = shiftDay(e.date, -14), qa = dur ? Math.max(0, dur - GM_FIXED - o.talk * o.n) : 15, schedule = guestSched(e, o.talk, o.n).join('\n');
     const total = GM_FIXED + o.talk * o.n + qa;
+    if (hasSpkPage(e)) return { subject: 'Invitation to speak: {event}', closing: 'Sincerely,', body:
+`Hi {first},
+
+On behalf of the Wolverine Finance Association at Utah Valley University’s Woodbury School of Business, I’d like to invite you to speak to our members.
+
+We serve finance students at every level, from first-years exploring the field to seniors recruiting for internships and full-time roles. Our goal is to give them direct access to people who work in the business world.
+
+## The details
+- **Event:** {event}
+- **Date and time:** ${when}
+- **Location:** ${loc}
+- **Format:** ${anA(o.talk)} ${o.talk}-minute talk${o.n > 1 ? ' from each speaker' : ''}, then Q&A with students
+- **Length:** ${total} minutes, with up to ${GM_NETWORK} minutes of networking afterward
+
+## What we’d love to hear about
+- Your path and the decisions that got you where you are
+- What your work is really like
+- What mattered most in moving your career forward
+- Your advice for students
+
+Please reply to let us know if you can join us. If the date or time doesn’t work, we’d be glad to find one that does.` };
     return { subject: 'Invitation to speak: {event}', closing: 'Sincerely,', body:
 `Hi {first},
 
@@ -5183,25 +5404,7 @@ We ask each guest to cover four things:
 - **What mattered most:** the skills, technical and soft, and the relationships that moved your career forward
 - **Your advice:** what students should be doing now, and what you look for when adding someone to your team
 
-## Optional outline for your presentation
-This is one way to cover the four points above in about ${o.talk} minutes. Please feel free to approach it differently.
-
-**Background (about ${t.bg} min)**
-- Where you’re from and a bit about yourself (family, hobbies, interests, whatever you’re comfortable sharing)
-- Your school and career path at a glance
-
-**Career (about ${t.career} min)**
-- Key decisions or turning points that got you here
-- Skills that mattered most (technical and soft), the role your network played, and how you built it
-- A challenge you faced and how you worked through it
-- What a typical week looks like in your role
-- What you love about your role, and what’s hardest
-
-**Advice (about ${t.advice} min)**
-- What you wish you’d known starting out
-- What students should be doing now (classes, certifications, internships, involvement)
-- What you look for when adding someone to your team
-- How students can connect with you (LinkedIn, email, etc.)
+${talkOutline(o.talk)}
 
 ## What we’ll need from you
 - A headshot and a short bio, for our marketing materials
@@ -5213,6 +5416,21 @@ Please reply to confirm that you are able to speak on this date. If the date or 
 
 We would be excited to host you.` };
   }
+  if (key === 'page') return { subject: 'Your speaker page for {event}', closing: 'Thank you,', body:
+`Hi {first},
+
+Thank you for agreeing to speak! We’re excited to have you on ${niceDay(e.date)}.
+
+We made a page for you with the schedule, parking, and an optional outline for your talk. It’s also where you can send us what we need:
+
+{page_link}
+
+- **{page_due}:** your bio, headshot, and any dietary restrictions or accommodations
+- **{slides_due}:** a first draft of your slides, if you’re using them
+
+You don’t need an account, and you can come back to the page anytime to add or change something. The link is private to you, so please don’t share it.
+
+If you have any questions, just reply to this email.` };
   if (key === 'two_weeks') return { subject: '{event} is two weeks away', closing: 'Thank you,', body:
 `Hi {first},
 
@@ -5262,7 +5480,7 @@ We’d love to stay in touch:
 
 Thank you again. We hope to host you again soon.` };
 }
-function guestMailGo(id){
+async function guestMailGo(id){
   const e = evById(id), errEl = document.getElementById('ar-err'), bad = m => { errEl.textContent = m; }, key = document.getElementById('gm-tpl').value, panel = e.cat === 'panel', ws = e.cat === 'workshop';
   const need = k => GM_NEEDS[k].includes(key), to = gmRecipients(id, key);
   if (!to.length) return bad(guidePeople(id).length ? (key === 'invite' ? 'There’s nobody left to invite.' : 'Mark who’s confirmed on the guide first.') : 'Add the people this goes to first.');
@@ -5274,6 +5492,15 @@ function guestMailGo(id){
   if (!panel && !ws && need('talk') && evDur(e) && talk * n > evDur(e) - GM_FIXED - 5) return bad(`That leaves no time for Q&A. The event is ${evDur(e)} minutes, and ${GM_FIXED} of them go to arriving, the introduction, and the wrap-up${n > 1 ? `, with ${n} speakers` : ''}.`);
   if (need('phone')) try { localStorage.setItem('wfa-arrival-phone', phone); } catch(_){}
   const [a, b] = document.getElementById('ar-early').value.split('-').map(Number);
+  if (hasSpkPage(e) && !panel && need('talk') && talk !== +guideOf(id).talk) await saveGuideQuiet(id, { talk });   // their page uses it too
+  if (key === 'page'){
+    const go = document.querySelector('[data-act="gm-go"]'); if (go) go.disabled = true;
+    try { await spkEnsure(id, to.map(p => p.id));
+      // The due date counts from today until the email is marked sent; after that it stays put.
+      const sent = (guideOf(id).sent || {}).page || {}, open = to.filter(p => !sent[p.id]).map(p => p.id), due = spkDue(e) || null;
+      if (open.length){ must(await sb.from('speaker_pages').update({ due }).eq('event_id', id).in('person_id', open)); db.spkPages.forEach(x => { if (x.event_id === id && open.includes(x.person_id)) x.due = due; }); }
+    } catch (x){ if (go) go.disabled = false; return bad('Their pages couldn’t be made: ' + errMsg(x)); }
+  }
   const m = guestMailText(key, e, { phone, a, b, talk, guide: document.getElementById('gm-guide').value.trim(), n });
   ui.gpack = { id, key, panel, ws, subject: m.subject, body: m.body + '\n\n' + m.closing + '\n\n' + sigFill(mySig()), people: to, order: guidePeople(id).filter(p => p.status === 'confirmed').map(p => p.id) };
   guestPackModal();
@@ -5284,14 +5511,15 @@ function packFill(tpl, p, pk){
   const qs = (db.evQuestions || []).filter(q => q.event_id === pk.id && q.starred && (all < 2 || !(q.speakers || []).length || q.speakers.some(x => String(x).trim().toLowerCase() === nm)))
     .sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
   const list = qs.map(q => '- ' + q.question).join('\n'), join = l => l.length > 2 ? l.slice(0, -1).join(', ') + ', and ' + l[l.length - 1] : l.join(' and ');
-  const asks = pk.ws ? WS_ASKS : gpAsks(pk.panel), got = p.got || [], have = asks.filter(a => got.includes(a[0])).map(a => a[2]), missing = asks.filter(a => !got.includes(a[0]));
+  const asks = pk.ws ? WS_ASKS : gpAsks(pk.panel), pg = spkPage(pk.id, p.id), got = gpGot(pk.id, p), have = asks.filter(a => got.includes(a[0])).map(a => a[2]), missing = asks.filter(a => !got.includes(a[0]));
   const vals = { first: p.first || 'there', event: e.title, date: fmtDay(e.date), time: fmtTime(e.start), location: e.loc || '', site: SITE_URL,
     position: pos >= 0 ? `${ORD_WORDS[pos] || 'number ' + (pos + 1)} of ${NUM_WORDS[pk.order.length] || pk.order.length}` : 'one of the panelists',
-    missing: missing.length ? `## What we still need from you\n${have.length ? 'Thank you for sending ' + join(have) + '. We’re still missing:\n' : ''}${missing.map(a => '- ' + a[3]).join('\n')}`
+    missing: missing.length ? `## What we still need from you\n${have.length ? 'Thank you for sending ' + join(have) + '. We’re still missing:\n' : ''}${missing.map(a => '- ' + a[3]).join('\n')}${pg ? '\n\nYou can add ' + (missing.length === 1 ? 'it' : 'them') + ' on your page: ' + spkLink(pg) : ''}`
       : `## We have everything we need\nThank you for sending ${join(have)}. There’s nothing else we need from you right now.`,
     questions_week: list ? 'These are the questions students will ask you during the Q&A:\n' + list : 'We’ll send you the questions students will ask during the Q&A a few days before the event.',
+    page_link: pg ? spkLink(pg) : '', page_due: pg && pg.due ? 'By ' + niceDay(pg.due) : 'As soon as you can', slides_due: pg && pg.due ? 'By ' + niceDay(spkSlidesDue(e.date, pg.due)) : 'As soon as you can',
     questions_final: list ? '\n## Questions from students\nThese are the questions students will ask you during the Q&A:\n' + list + '\n' : '' };
-  return String(tpl).replace(/\{(first|event|date|time|location|site|position|missing|questions_week|questions_final)\}/g, (_, k) => vals[k]);
+  return String(tpl).replace(/\{(first|event|date|time|location|site|position|missing|questions_week|questions_final|page_link|page_due|slides_due)\}/g, (_, k) => vals[k]);
 }
 // The list: one email per person, each with its own copy and Outlook buttons, and a tick for when it's gone.
 function guestPackModal(){
@@ -7236,17 +7464,19 @@ const GUIDE_PEOPLE = [['Todd Aubin', 'Finance Department Administrative Assistan
   ['Emmy Bell', 'Director of Marketing and Communications', 'Approves marketing materials and posts them on the WSB screens and Instagram.']];
 // [days from the event, when, what, details, guest email to write, extra: 'roles' | 'food']
 const GUIDE_STEPS = [
-  [-42, 'As soon as the event is decided', 'Settle the speaker, topic, and date', 'Get the place and time reserved through Todd, with an estimated guest count. That estimate is the starting RSVP maximum.', '', '',
+  [-56, 'As soon as the event is decided', 'Settle the speaker, topic, and date', 'Get the place and time reserved through Todd, with an estimated guest count. That estimate is the starting RSVP maximum.', '', '',
     [['Settle the speaker, topic, and date'], ['Reserve the place and time through Todd, with an estimated guest count']]],
-  [-40, 'Once the speaker has agreed informally', 'Email the official invitation', 'It gives the date, time, topic, and location, shares the speech template and time limits, asks for a headshot, a short bio, any accommodations or dietary restrictions, and permission to show a QR code to their LinkedIn as people arrive, and gives the due date for first-draft slides (2 weeks before). It asks them to reply to confirm.', 'invite', '',
+  [-49, 'Once the speaker has agreed informally', 'Email the official invitation', 'It gives the date, time, location, and how long they’d speak, and asks them to reply if they can make it. Everything else waits for their page.', 'invite', '',
     [['Email the speaker the official invitation']]],
-  [-35, 'Once they reply to confirm', 'Post the event on the site', 'Mark the speaker as confirmed in the list above. Then write the description (ideally with their bio) and set the RSVP maximum on the event, and send it to a president. It’s posted as soon as one approves.', '', 'post',
+  [-42, 'As soon as they say yes', 'Send them their speaker page', 'Mark the speaker as confirmed in the list above, then send the thank-you email with their private link. Their page has the schedule, parking, and an outline, and it’s where they send their bio, headshot, dietary restrictions, and slides. The bio and headshot are due 5 weeks before the event or a week after you send it, whichever is sooner.', 'page', '',
+    [['Send the speaker the link to their page']]],
+  [-35, 'Once they reply to confirm', 'Post the event on the site', 'Check what they sent in the list above and click Use on the event page to add their bio and headshot. Then write the description and set the RSVP maximum on the event, and send it to a president. It’s posted as soon as one approves.', '', 'post',
     [['Write the description, set the RSVP maximum, and send the event to a president to post']]],
   [-35, 'At the same time', 'Get the marketing materials made', 'Follow the UVU design standards at the bottom of this page. Send them to Emmy for approval, with a 2160x3840 pixel version for the WSB screens and one the same size without QR codes for the WSB Instagram. Send the files to Todd to print: 4x5.5 mini flyers for tables and study spaces (about 100), 11x17 flyers for the flyer holders and the Fintech Center glass, and 8.5x11 flyers for the Fintech Center sign holders.', '', 'flyer',
     [['Get the marketing materials made; send them to Emmy for approval and to Todd for printing']]],
   [-21, '3 weeks before', 'Assign roles to officers', 'Start recruiting volunteers if needed.', '', 'roles',
     [['Assign roles to officers and recruit volunteers if needed']]],
-  [-14, '2 weeks before', 'Send the 2-week check-in', 'Tick what the speaker has already sent in the list above, and the email asks only for the rest. Start preparing the speaker gifts.', 'two_weeks', '',
+  [-14, '2 weeks before', 'Send the 2-week check-in', 'Whatever they’ve sent on their page is ticked in the list above. Tick anything they sent by email, and the check-in asks only for the rest. Start preparing the speaker gifts.', 'two_weeks', '',
     [['Send the speaker the 2-week check-in and request slides'], ['Start preparing the speaker gifts']]],
   [-10, '1.5 weeks before', 'Send Todd the food order', 'Order for the current RSVPs + 20, rounded to the nearest 5, but never more than the RSVP maximum, and include any dietary restrictions. Then change the RSVP maximum to the number you ordered for, so nobody goes without food.', '', 'food',
     [['Send Todd the food order (RSVPs + 20, up to the RSVP maximum) and dietary restrictions'], ['Set the RSVP maximum to the number of people food was ordered for']]],
@@ -7281,10 +7511,12 @@ function guideFood(r, cap){
 }
 // The panel guide. Same shape as GUIDE_STEPS; extra: 'count' | 'roles' | 'food'.
 const PANEL_STEPS = [
-  [-42, 'As soon as the panel is decided', 'Set the target date and reserve the room', 'Pick the date first, then get the place and time reserved through Todd, with an estimated guest count. That estimate is the starting RSVP maximum. Decide how many panelists you’re aiming for and set it under The schedule above. A panel is three or more; fewer than that is a guest speaker event.', '', '',
+  [-56, 'As soon as the panel is decided', 'Set the target date and reserve the room', 'Pick the date first, then get the place and time reserved through Todd, with an estimated guest count. That estimate is the starting RSVP maximum. Decide how many panelists you’re aiming for and set it under The schedule above. A panel is three or more; fewer than that is a guest speaker event.', '', '',
     [['Set the target date and how many panelists to aim for'], ['Reserve the place and time through Todd, with an estimated guest count']]],
-  [-40, 'Once the room is reserved', 'Invite panelists for that date', 'Add everyone you’re asking to the list above. Each one gets their own invitation for the date you reserved: a two-hour panel, a short timed talk, and no slides. It asks for a headshot, a short bio, any accommodations or dietary restrictions, and permission to show a QR code to their LinkedIn.', 'invite', '',
+  [-49, 'Once the room is reserved', 'Invite panelists for that date', 'Add everyone you’re asking to the list above. Each one gets their own invitation for the date you reserved: a short timed talk, no slides, then questions. It asks them to reply if they can make it. Everything else waits for their page.', 'invite', '',
     [['Invite panelists for that date']]],
+  [-42, 'As each one says yes', 'Send them their panelist page', 'Mark them as confirmed in the list above, then send the thank-you email with their private link. Their page has the schedule, parking, and what to cover, and it’s where they send their bio, headshot, and dietary restrictions. Those are due 5 weeks before the event or a week after you send it, whichever is sooner.', 'page', '',
+    [['Send each panelist the link to their page']]],
   [-35, 'Once three have confirmed', 'Post the event on the site', 'Mark each panelist as confirmed in the list above as they reply. With three confirmed, write the description and set the RSVP maximum on the event, and send it to a president. It’s posted as soon as one approves. Confirmed panelists show on the event page by themselves, so members can choose who their question is for.', '', 'post',
     [['Write the description, set the RSVP maximum, and send the event to a president to post']]],
   [-35, 'At the same time', 'Get the marketing materials made', 'Follow the UVU design standards at the bottom of this page. Send them to Emmy for approval, with a 2160x3840 pixel version for the WSB screens and one the same size without QR codes for the WSB Instagram. Send the files to Todd to print: 4x5.5 mini flyers for tables and study spaces (about 100), 11x17 flyers for the flyer holders and the Fintech Center glass, and 8.5x11 flyers for the Fintech Center sign holders.', '', 'flyer',
@@ -7293,7 +7525,7 @@ const PANEL_STEPS = [
     [['Assign roles to officers and recruit volunteers if needed']]],
   [-21, 'At the same time', 'Lock the lineup', 'Stop inviting. Set the number of panelists to how many confirmed, so the schedule resizes, and put them in speaking order in the list above: that order sets the seating, the name cards, and the slides. If anyone confirmed after the flyers were made, make the flyers again.', '', 'count',
     [['Lock the lineup: the final number of panelists and their speaking order']]],
-  [-14, '2 weeks before', 'Send the 2-week check-in', 'Tick what each panelist has already sent in the list above, and each one is asked only for what’s missing. Start making the club’s slide for each panelist (name, title, field, and their LinkedIn QR code if they agreed), and start preparing the gifts.', 'two_weeks', '',
+  [-14, '2 weeks before', 'Send the 2-week check-in', 'Whatever they’ve sent on their page is ticked in the list above. Tick anything they sent by email, and each one is asked only for what’s missing. Start making the club’s slide for each panelist (name, title, field, and their LinkedIn QR code if they agreed), and start preparing the gifts.', 'two_weeks', '',
     [['Send the panelists the 2-week check-in for anything still missing'], ['Start preparing the panelist gifts']]],
   [-10, '1.5 weeks before', 'Send Todd the food order', 'Order for the current RSVPs + 20, rounded to the nearest 5, but never more than the RSVP maximum, and include any dietary restrictions. Then change the RSVP maximum to the number you ordered for, so nobody goes without food.', '', 'food',
     [['Send Todd the food order (RSVPs + 20, up to the RSVP maximum) and dietary restrictions'], ['Set the RSVP maximum to the number of people food was ordered for']]],
@@ -7405,7 +7637,7 @@ function guidePeopleSection(e, isPanel){
     return `<div class="list-row" style="align-items:flex-start;gap:10px;flex-wrap:wrap"><div style="flex:1 1 14rem;min-width:0">
         <div class="ev-title">${isPanel && pos >= 0 ? `<span class="hint">${pos + 1}.</span> ` : ''}${esc(gpName(p)) || 'No name'}${p.field ? ` <span class="hint">· ${esc(p.field)}</span>` : ''}</div>
         <div class="ev-sub">${esc([p.title, p.company].filter(Boolean).join(', '))}${p.email ? `${p.title || p.company ? ' · ' : ''}${esc(p.email)}` : ' <strong>No email yet</strong>'}</div>
-        ${p.status === 'confirmed' ? `<div class="row" style="gap:4px 12px;flex-wrap:wrap;margin-top:4px"><span class="hint">Sent us:</span>${asks.map(([k, , short]) => `<label class="check" style="font-weight:400"><input type="checkbox" class="gp-got" data-ev="${e.id}" data-pid="${p.id}" data-k="${k}" ${(p.got || []).includes(k) ? 'checked' : ''}> ${short.replace(/^your /, '')}</label>`).join('')}</div>` : ''}</div>
+        ${p.status === 'confirmed' ? `<div class="row" style="gap:4px 12px;flex-wrap:wrap;margin-top:4px"><span class="hint">Sent us:</span>${asks.map(([k, , short]) => `<label class="check" style="font-weight:400"><input type="checkbox" class="gp-got" data-ev="${e.id}" data-pid="${p.id}" data-k="${k}" ${gpGot(e.id, p).includes(k) ? 'checked' : ''} ${spkGot(spkPage(e.id, p.id)).includes(k) ? 'disabled title="From their page"' : ''}> ${short.replace(/^your /, '')}</label>`).join('')}</div>${spkRow(e, p)}` : ''}</div>
       <div class="row" style="gap:6px;align-items:center;flex:0 0 auto">${isPanel && pos > 0 ? `<button class="btn ghost small" data-act="gp-move" data-id="${e.id}" data-pid="${p.id}" data-d="-1" aria-label="Earlier in the speaking order">↑</button>` : ''}${isPanel && pos >= 0 && pos < ok.length - 1 ? `<button class="btn ghost small" data-act="gp-move" data-id="${e.id}" data-pid="${p.id}" data-d="1" aria-label="Later in the speaking order">↓</button>` : ''}
         <select class="gp-status" data-ev="${e.id}" data-pid="${p.id}" aria-label="Status" style="width:auto">${Object.entries(GP_STATUS).map(([k, l]) => `<option value="${k}" ${k === (p.status || '') ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>`; };
   return `<section class="stack" style="gap:6px"><div class="section-head"><h3>${isPanel ? 'Panelists' : 'Guests'}</h3><span class="muted">${people.length ? `${ok.length} confirmed${people.length > ok.length ? ` of ${people.length} asked` : ''}` : ''}</span>
@@ -7703,9 +7935,19 @@ function flyerChecklist(e){
         : `<label class="btn ghost small" style="cursor:pointer;margin:0">Upload<input type="file" accept="image/*,application/pdf" class="fly-up" data-ev="${e.id}" data-k="${k}" hidden></label>`}</div>`; }).join('')}
     ${miss.length ? `<span class="hint"><strong>${miss.length} of 5 still needed</strong> before this step can be marked done.</span>` : '<span class="hint"><strong>All five versions are here.</strong></span>'}</div>`;
 }
+// Headshots the speakers sent on their pages. Each one is fetched once, so removing it from the flyer sticks.
+const flyTried = new Set();
+async function flyFromPages(e){
+  const list = flyPeople(e).map(p => [p.id, spkPage(e.id, p.id)]).filter(([pid, x]) => x && x.headshot_path && !flyImg[pid] && !flyTried.has(x.headshot_path)); if (!list.length) return;
+  list.forEach(([, x]) => flyTried.add(x.headshot_path)); let got = 0;
+  for (const [pid, x] of list){ try { const { data, error } = await sb.storage.from('speaker-files').download(x.headshot_path); if (error) throw error;
+    const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = URL.createObjectURL(data); }); if (!flyImg[pid]){ flyImg[pid] = { img, x: .5, y: .3, z: 1 }; got++; } } catch (_) { flyTried.delete(x.headshot_path); toast('A headshot from a speaker’s page didn’t load. Close the flyer maker and open it again.'); } }
+  if (got && ui.fly && ui.fly.id === e.id && document.getElementById('fly-cv')){ if (/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) flyRefresh(); else flyerModal(e.id); }
+}
 function flyerModal(id){
   const e = evById(id); if (!e) return;
   if (!ui.fly || ui.fly.id !== id) ui.fly = { id, size: 'letter', f: flyStart(e) };
+  flyFromPages(e);
   const f = ui.fly.f, ppl = flyPeople(e), one = ppl.length === 1;
   const person = p => { const ph = flyImg[p.id], lab = f.labels[p.id] != null ? f.labels[p.id] : p.title;
     return `<div class="panel stack" style="gap:6px;padding:10px 12px"><strong>${esc(p.name)}</strong>
@@ -7713,7 +7955,7 @@ function flyerModal(id){
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap" ${e.cat === 'workshop' && !guideOf(e.id).outside ? 'hidden' : ''}><label class="btn ghost small" style="cursor:pointer;margin:0">${ph ? 'Change the headshot' : 'Add a headshot'}<input type="file" accept="image/*" class="fly-photo" data-pid="${esc(p.id)}" hidden></label>${ph ? `<button type="button" class="btn ghost small" data-act="fly-rm" data-pid="${esc(p.id)}">Remove</button>` : '<span class="hint">No headshot yet</span>'}</div>
       ${ph ? `<div class="row" style="gap:10px;flex-wrap:wrap">${[['z', 'Zoom', 1, 3, ph.z], ['x', 'Left–right', 0, 1, ph.x], ['y', 'Up–down', 0, 1, ph.y]].map(([k, l, a, b, v]) => `<label style="flex:1 1 7rem;font-weight:400">${l}<input type="range" class="fly-pos" data-pid="${esc(p.id)}" data-k="${k}" min="${a}" max="${b}" step="0.01" value="${v}"></label>`).join('')}</div>` : ''}</div>`; };
   showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3 style="margin:0">Flyer maker</h3>
-      <div class="hint">${esc(e.title)} · the date, time, place, guests, and QR code come from the event. Headshots stay on this device; they aren’t uploaded or saved.</div></div>
+      <div class="hint">${esc(e.title)} · the date, time, place, guests, and QR code come from the event. Headshots that speakers sent on their page are already here. One you add yourself stays on this device and isn’t saved.</div></div>
     <div class="fly-grid">
       <div class="stack" style="gap:10px">
         <label>Headline<input id="fly-head" class="fly-t" data-k="head" maxlength="80" value="${esc(f.head)}"></label>
@@ -7902,6 +8144,7 @@ function wsItems(kind, outside){
   return [['signs', '2 sign holders'], ['checkin', '2 printed check-in pages with the header, one for each holder'], ['computer', 'Computer with the slides, and the adapter for the room’s screen'],
     ['clicker', 'Clicker'], ['photos', 'A phone or camera for recap photos'], ...(outside ? [['gifts', 'A gift and thank-you card for the presenter']] : [])];
 }
+const stepKey = (STEPS, i) => STEPS[i][4] === 'page' ? 'page' : i - (STEPS.slice(0, i).some(st => st[4] === 'page') ? 1 : 0);   // where a step's "done" is kept; the page step came later
 const stepsFor = e => e.cat === 'panel' ? PANEL_STEPS : e.cat === 'workshop' ? wsSteps(wsKind(e), !!guideOf(e.id).outside) : GUIDE_STEPS;
 const wsDoorDuties = e => `Stand at the door. Each person scans the check-in QR code and checks in, then shows you their screen saying they’re checked in before they go in. People who RSVP’d go first${wsKind(e) === 'lab' && e.cap ? `; there are ${e.cap} seats, and up to ${WS_EXTRA} more people can share a terminal` : ''}.`;
 const roleFits = (p, e) => (!p.guest || GUEST_CATS.includes(e.cat)) && !(e.cat === 'workshop' && /food|mic runner/i.test(p.name || ''));
@@ -7935,7 +8178,9 @@ function guideBody(){
   // Each step's checklist tasks. With a checklist, "You are here" is the first step with something left to do; without one, it goes by the date.
   const tasksOf = st => tasks.filter(t => (st[6] || []).some(([title]) => title === t.title));
   // A step is done when its checklist tasks are all ticked, or, if it has none, when it was marked done by hand.
-  const marked = g.done || {}, finOf = (st, i) => { if (st[5] === 'post' && e) return !e.draft; const l = tasksOf(st); return l.length ? l.every(t => t.done) : !!marked[i]; };
+  const marked = g.done || {}, finOf = (st, i) => { if (st[5] === 'post' && e) return !e.draft; const l = tasksOf(st); if (l.length) return l.every(t => t.done); if (marked[stepKey(STEPS, i)]) return true;
+    // Checklists made before this step existed: done once everyone has their link, or the event has moved on.
+    return st[4] === 'page' && !!e && ((confirmed.length > 0 && confirmed.every(p => ((g.sent || {}).page || {})[p.id])) || STEPS.slice(i + 1).some((x, j) => finOf(x, i + 1 + j))); };
   // Posting ticks itself: once the event is posted, its checklist task is marked done (so the reminders stop too).
   if (e && !e.draft){ const ids = STEPS.filter(st => st[5] === 'post').flatMap(st => tasksOf(st)).filter(t => !t.done).map(t => t.id); ui.autoDone = ui.autoDone || {};
     if (ids.length && !ui.autoDone[e.id]){ ui.autoDone[e.id] = true; setTimeout(async () => { const r = await sb.from('tasks').update({ done: true }).in('id', ids); if (!r.error){ await load(); render(); } }, 0); } }
@@ -8763,7 +9008,7 @@ function eventInner(id, page){
     ${e.cap && !isCase(e) && showRsvps(e) ? `<div class="meter"><span style="width:${Math.min(100,seats/e.cap*100)}%"></span></div>` : ''}
     <p style="white-space:pre-wrap">${esc(e.desc)}</p>
     ${fairPublicList(e) || (e.speakers || []).some(sp => sp.firm) ? fairPublicList(e)
-    : (e.speakers || []).length ? `<div class="stack" style="gap:10px"><h3 style="margin:0">${e.speakers.length === 1 ? 'Guest' : 'Guests'}</h3>${e.speakers.map(sp => `<div class="speaker-card"><strong>${esc(sp.name)}</strong>${sp.title || sp.company ? `<div class="hint">${esc([sp.title, sp.company].filter(Boolean).join(', '))}</div>` : ''}${sp.bio ? `<p style="white-space:pre-wrap;margin:6px 0 0">${esc(sp.bio)}</p>` : ''}</div>`).join('')}</div>` : ''}
+    : (e.speakers || []).length ? `<div class="stack" style="gap:10px"><h3 style="margin:0">${e.speakers.length === 1 ? 'Guest' : 'Guests'}</h3>${e.speakers.map(sp => `<div class="speaker-card">${/^https:\/\//.test(sp.photo || '') ? `<img src="${esc(sp.photo)}" alt="" loading="lazy" class="speaker-photo">` : ''}<strong>${esc(sp.name)}</strong>${sp.title || sp.company ? `<div class="hint">${esc([sp.title, sp.company].filter(Boolean).join(', '))}</div>` : ''}${sp.bio ? `<p style="white-space:pre-wrap;margin:6px 0 0">${esc(sp.bio)}</p>` : ''}</div>`).join('')}</div>` : ''}
     ${fairEventNote(e)}
     ${isCase(e) && !e.draft ? caseSection(e) : ''}
     ${checkin}
@@ -10148,7 +10393,7 @@ async function showCode(id, fresh){
 /* ---------- Render ---------- */
 const VIEWS = { home:viewHome, calendar:viewCalendar, recaps:viewRecaps, officers:viewOfficers, about:viewAbout, resources:viewResources, jobs:viewJobs, programs:viewPrograms,
   archive:viewRecaps, leaderboard:viewLeaderboard, account:viewAccount, apply:viewApply, availability:viewAvailability,
-  contact:viewContact, partners:viewPartners, event:viewEvent, checkin:viewCheckin, survey:viewSurvey, fair:viewFair, messages:viewMessages, signin:() => viewAuth('signin'), signup:() => viewAuth('signup'), reset:viewReset, setup:viewSetup, officer:viewOfficer, admin:viewAdmin, notfound:viewNotFound };
+  contact:viewContact, partners:viewPartners, event:viewEvent, checkin:viewCheckin, survey:viewSurvey, fair:viewFair, speaker:viewSpeaker, messages:viewMessages, signin:() => viewAuth('signin'), signup:() => viewAuth('signup'), reset:viewReset, setup:viewSetup, officer:viewOfficer, admin:viewAdmin, notfound:viewNotFound };
 // An address that isn't a page shows "page not found" (sign-in links from emails carry "=" and "&", and go Home).
 function route(){ const h = location.hash.slice(1), r = h.split('/')[0]; return VIEWS[r] ? r : (!r || /[=&?]/.test(h) ? 'home' : 'notfound'); }
 function viewNotFound(){
@@ -10538,6 +10783,13 @@ document.addEventListener('click', async ev => {
     case 'fair-rep-rm': t.closest('.fr-rep').remove(); fairRepCount(); ui.dirtyForm = true; break;
     case 'fair-show': { readFairDraft(); const on = t.dataset.on === '1';
       await act(async () => { if (must(await sb.rpc('show_fair_firm', { p_id: id, p_on: on })) === 'err:gone') throw new Error('That registration was removed.'); }, on ? 'It’s on the event page' : 'Taken off the event page'); break; }
+    case 'spk-open': spkModal(id, t.dataset.pid); break;
+    case 'spk-show': await spkShow(id, t.dataset.pid); break;
+    case 'spk-copy': copyText(SITE_URL + '/#speaker/' + id, 'Link copied. It’s private to them'); break;
+    case 'spk-file': { const w = window.open('', '_blank'); const { data, error } = await sb.storage.from('speaker-files').createSignedUrl(id, 300);
+      if (error || !data){ if (w) w.close(); toast('That file didn’t open. Try again.'); } else if (w) w.location = data.signedUrl; else location.href = data.signedUrl; break; }
+    case 'spk-rm': { const x = (ui.spk || {})[t.closest('form').dataset.token], k = t.dataset.k; (ui.spkFile = ui.spkFile || {})[k] = ''; ui.dirtyForm = true;
+      document.getElementById(k === 'head' ? 'sp-head-box' : 'sp-deck-box').innerHTML = k === 'head' ? spkHeadBox(x) : spkDeckBox(x); break; }
     case 'fair-firm-ask': { const on = t.dataset.on === '1'; document.getElementById('fr-cancel-ask').hidden = on; document.getElementById('fr-cancel-sure').hidden = !on; break; }
     case 'fair-firm-cancel': { const on = t.dataset.on === '1', box = on ? 'fr-cancel-err' : 'fr-err'; t.disabled = true;
       const r = await sb.rpc('cancel_fair_firm', { p_token: id, p_cancel: on }); t.disabled = false;
@@ -11014,7 +11266,7 @@ document.addEventListener('click', async ev => {
       if (on && st[5] === 'flyer' && flyMissing(id).length){ toast('All five flyer versions are needed first: make them in the flyer maker, or upload them.'); break; }
       const l = db.tasks.filter(x => x.eventId === id && (st[6] || []).some(([title]) => title === x.title)), ids = l.filter(x => !!x.done !== on).map(x => x.id);
       if (l.length){ if (ids.length) await act(async () => { must(await sb.from('tasks').update({ done: on }).in('id', ids)); await logChange((on ? 'Completed' : 'Reopened') + ' the step “' + st[2] + '” for ' + ev.title); }, on ? 'Step marked done' : 'Step reopened'); }
-      else { const done = { ...(guideOf(id).done || {}) }; if (on) done[i] = todayIso(); else delete done[i]; await saveGuide(id, { done }, on ? 'Step marked done' : 'Step reopened'); }
+      else { const done = { ...(guideOf(id).done || {}) }; const k = stepKey(stepsFor(ev), i); if (on) done[k] = todayIso(); else delete done[k]; await saveGuide(id, { done }, on ? 'Step marked done' : 'Step reopened'); }
       break; }
     case 'start-pick': startPickModal(); break;
     case 'start-type': { const c = t.dataset.cat; closeModal();
@@ -11567,7 +11819,8 @@ document.addEventListener('change', async e => {
   }
   if (e.target.classList.contains('gp-status') || e.target.classList.contains('gp-got')){
     const evId = e.target.dataset.ev, people = guidePeople(evId).map(p => ({ ...p })), p = people.find(x => x.id === e.target.dataset.pid);
-    if (p && e.target.classList.contains('gp-status')){ p.status = e.target.value; await gpSyncContact(p, evId); await saveGuide(evId, { people }, gpName(p) + ': ' + GP_STATUS[p.status].toLowerCase()); }
+    if (p && e.target.classList.contains('gp-status')){ p.status = e.target.value; await gpSyncContact(p, evId); await saveGuide(evId, { people }, gpName(p) + ': ' + GP_STATUS[p.status].toLowerCase());
+      if (p.status === 'confirmed' && hasSpkPage(evById(evId))) try { await spkEnsure(evId, [p.id]); render(); } catch (_) {} }
     else if (p){ const k = e.target.dataset.k; p.got = e.target.checked ? [...new Set([...(p.got || []), k])] : (p.got || []).filter(x => x !== k); await saveGuide(evId, { people }); }
   }
   if (id === 'gp-contact' && e.target.value){ readPeople(); const c = (db.contacts || []).find(x => x.id === e.target.value); if (c) ui.gpEd.people.push(gpFromContact(c)); peopleModal(true); }
@@ -12217,7 +12470,7 @@ async function handleSubmit(f, v, err){
     const waitFinal = evHideFinal(ui.editEvent ? evById(ui.editEvent) : null, e.cat), cur0 = evById(ui.editEvent) || {};
     // External guests shown on the event page: from the request (editable form, or the saved one once it's locked).
     if (needsSched(e.cat) && !ui.guestForm){ const rf = ui.rq && ui.rq.key === (ui.editEvent || 'new') && !rqLocked(ui.editEvent) ? ui.rq.d : (rqOf(ui.editEvent) || {}).form || {};
-      e.speakers = rf.speaker === 'yes' ? (rf.speakers || []).slice(0, +rf.speakerCount || 1).filter(x => x && (x.name || '').trim() && x.show !== false).map(x => e.cat === 'career_fair' ? { name: x.name.trim(), firm: true, url: x.url ? jobUrl(x.url) : '', bio: x.topic || '' } : ({ name: x.name.trim(), title: x.title || '', company: x.company || '', bio: x.bio || '' })) : []; }
+      e.speakers = rf.speaker === 'yes' ? (rf.speakers || []).slice(0, +rf.speakerCount || 1).filter(x => x && (x.name || '').trim() && x.show !== false).map(x => e.cat === 'career_fair' ? { name: x.name.trim(), firm: true, url: x.url ? jobUrl(x.url) : '', bio: x.topic || '' } : ({ name: x.name.trim(), title: x.title || '', company: x.company || '', bio: x.bio || '', ...(((cur0.speakers || []).find(o => o.name === x.name.trim()) || {}).photo ? { photo: cur0.speakers.find(o => o.name === x.name.trim()).photo } : {}) })) : []; }
     if (waitFinal){ const d = rqState().d; e.date = [...(d.dates || [])].sort()[0] || cur0.date || dayOffset(21); e.start_time = d.start || cur0.start || '18:00'; e.end_time = d.end || cur0.end || '19:00'; e.loc = cur0.loc || 'TBD'; }
     if (!e.title || !e.date || !e.start_time || !e.end_time || !e.loc) return err('ev-err', 'Fill in the title, date, times, and location.');
     if (e.end_time <= e.start_time) return err('ev-err', 'End time must be after the start time.');
@@ -12418,6 +12671,7 @@ async function handleSubmit(f, v, err){
     return;
   }
 
+  if (f.id === 'f-speaker') return spkSave(f);
   if (f.id === 'f-fair-firm'){
     const token = f.dataset.token, x = (ui.fairFirm || {})[token]; if (!x) return;
     const { people, bad } = readFairReps(f); if (bad) return err('fr-err', bad);
