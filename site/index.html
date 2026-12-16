@@ -3370,7 +3370,7 @@ function spkOnEvent(x){
 function spkRow(e, p){
   if (!hasSpkPage(e)) return '';
   const x = spkPage(e.id, p.id), sent = ((guideOf(e.id).sent || {}).page || {})[p.id], fresh = x && x.filled_at && !spkOnEvent(x);
-  return `<div class="row" style="gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:6px">${x && x.filled_at ? `<button class="btn ${fresh ? '' : 'ghost '}small" data-act="spk-open" data-id="${e.id}" data-pid="${p.id}">See what they sent</button>` : ''}${x ? `<button class="btn ghost small" data-act="spk-copy" data-id="${x.token}">Copy their link</button>` : ''}
+  return `<div class="row" style="gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:6px">${x && x.filled_at ? `<button class="btn ${fresh ? '' : 'ghost '}small" data-act="spk-open" data-id="${e.id}" data-pid="${p.id}">See what they sent</button>` : ''}${x ? `<button class="btn ghost small" data-act="spk-copy" data-id="${x.token}">Copy their link</button>` : ''}<a class="btn ghost small" href="#speaker/preview/${e.id}/${p.id}">See their page</a>
     <span class="hint">${x && x.filled_at ? `Their page: updated ${fmtStamp(x.filled_at)}${fresh ? (x.shown ? '. <strong>They changed something</strong>' : '. <strong>Not on the event page yet</strong>') : ''}` : sent ? `Page link sent ${fmtDay(sent)}${x && x.due ? `, due ${fmtDay(x.due)}` : ''}. Nothing filled in yet` : 'They haven’t been sent their page yet'}</span></div>`;
 }
 const YN = { yes: 'Yes', no: 'No' };
@@ -3422,17 +3422,28 @@ function spkDeckBox(x){
   return `${has ? `<span><span class="tag ok">${f ? 'Ready to send' : 'We have your slides'}</span> ${esc(f ? f.name : x.slides)}</span>` : ''}
     <div class="row" style="gap:8px"><label class="btn ghost small" style="cursor:pointer;margin:0">${has ? 'Use a different file' : 'Choose a file'}<input type="file" id="sp-deck" accept=".pdf,.ppt,.pptx" hidden></label>${has ? '<button type="button" class="btn ghost small" data-act="spk-rm" data-k="deck">Remove</button>' : ''}</div>`;
 }
+// Officers can look at the page from the guide (#speaker/preview/<event>/<person>), even before anyone confirms or a link
+// exists. This puts together what get_speaker_page would send. Nothing on a preview can be saved.
+function spkPreview(evId, pid){
+  const e = evById(evId); if (!can('officer') || !hasSpkPage(e)) return null;
+  const g = guideOf(evId), people = guidePeople(evId), ok = people.filter(p => p.status === 'confirmed'), p = people.find(q => q.id === pid) || {}, at = ok.indexOf(p), own = (pid && spkPage(evId, pid)) || {}, nm = gpName(p).toLowerCase(), lead = g.lead || '';
+  const qs = shiftDay(e.date, -7) > todayIso() ? [] : (db.evQuestions || []).filter(q => q.event_id === evId && q.starred && (ok.length < 2 || !(q.speakers || []).length || q.speakers.some(n => String(n).trim().toLowerCase() === nm))).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(q => q.question);
+  return { title: e.title, date: e.date, start: e.start, end: e.end, loc: e.loc || 'Room to be announced', cat: e.cat, dress: e.dress, dress_note: e.dressNote, first: p.first || '', name: gpName(p), job: p.title, company: p.company,
+    talk: g.talk, target: g.target, sched: g.sched, n: e.cat === 'panel' ? ok.length : guestN(evId), pos: at < 0 ? 0 : at + 1, due: own.due || spkDue(e), info: own.info || {}, headshot: !!own.headshot_path, slides: own.slides_name || '', can_edit: true,
+    contact: lead ? { name: userName(lead), email: lead } : null, questions: qs };
+}
 function viewSpeaker(){
-  const token = location.hash.slice(1).split('/')[1] || '', got = ui.spk || (ui.spk = {});
+  const [, token = '', pvEv, pvWho] = location.hash.slice(1).split('/'), got = ui.spk || (ui.spk = {}), pv = token === 'preview' ? spkPreview(pvEv, pvWho) : null;
   const page = (eyebrow, title, body) => `<div class="view" style="max-width:46rem"><section class="page-head"><div class="eyebrow">${eyebrow}</div><h1 class="page">${title}</h1></section>${body}</div>`;
   const gone = page('Guest speakers', 'We couldn’t find that page', '<p class="muted">The link may be mistyped or out of date. Reply to the email it came in, or <a href="#contact">contact us</a>, and we’ll help.</p>');
-  if (!/^[0-9a-f-]{36}$/i.test(token)) return gone;
-  if (got[token] === undefined){
+  if (pv) ui.spkFile = {};
+  else if (!/^[0-9a-f-]{36}$/i.test(token)) return gone;
+  if (!pv && got[token] === undefined){
     got[token] = null; ui.spkFile = {};
     const done = x => { got[token] = x; if (route() === 'speaker') render(); };
     sb.rpc('get_speaker_page', { p_token: token }).then(r => done(r.error ? 'down' : r.data || false), () => done('down'));
   }
-  const x = got[token];
+  const x = pv || got[token];
   if (x === null) return '<div class="view"><p class="muted">Loading…</p></div>';
   if (x === 'down') return page('Guest speakers', 'This page didn’t load', '<p class="muted">Refresh to try again, or reply to the email the link came in.</p>');
   if (!x) return gone;
@@ -3445,7 +3456,7 @@ function viewSpeaker(){
   const yn = (id, val, label, hint) => `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ''}<select id="${id}"><option value="">Choose…</option><option value="yes" ${val === 'yes' ? 'selected' : ''}>Yes</option><option value="no" ${val === 'no' ? 'selected' : ''}>No</option></select></label>`;
   const fold = (title, md, open) => `<details class="panel spk-fold" ${open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL))}</div></details>`;
   const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${panelParts(talk).map(([l]) => '- ' + (PANEL_PARTS_YOU[l] || l)).join('\n')}\n\nNo slides are needed. Our host will then ask each panelist about:\n${PANEL_HOST_QS.map(q => '- ' + q).join('\n')}` : talkOutline(talk).replace(/^## .*\n/, '').replace('cover the four points above in about', 'fill about');
-  return page(eyebrow, esc(x.title), `<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
+  return page(eyebrow, esc(x.title), `${pv ? `<div class="notice" style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span style="flex:1 1 16rem"><strong>Preview for officers.</strong> This is what ${pv.name ? esc(pv.name) : panel ? 'a panelist' : 'the speaker'} sees${pvWho && (guidePeople(pvEv).find(p => p.id === pvWho) || {}).status === 'confirmed' ? '' : ' once they’re confirmed and you send their link'}. Nothing can be filled in here.</span><button type="button" class="btn ghost small" data-act="guide-open" data-id="${esc(pvEv)}">Back to the guide</button></div>` : ''}<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
     <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
       ${dressLine(e) ? `<dt>What to wear</dt><dd>${esc(dressLine(e))}</dd>` : ''}<dt>Questions?</dt><dd>${who}</dd></dl></section>
     ${(x.questions || []).length ? fold('Questions from students', 'These are the questions students will ask you during the Q&A:\n' + x.questions.map(q => '- ' + String(q).replace(/\s+/g, ' ')).join('\n'), true) : ''}
@@ -3453,7 +3464,7 @@ function viewSpeaker(){
     ${fold('Parking and arrival', panel ? parkingMd(e, 25, 10) : parkingMd(e, 20, 15))}
     ${fold(panel ? 'What to cover in your talk' : 'Optional outline for your talk', cover)}
     <div class="${left.length ? 'notice' : 'panel'}"><span>${left.length ? `<strong>Still to send:</strong><ul style="margin:4px 0 0;padding-left:1.2rem">${left.map(([, what, d]) => `<li>${what.charAt(0).toUpperCase() + what.slice(1)} <span class="hint">· ${by(d)}</span></li>`).join('')}</ul>` : '<strong>We have everything we need.</strong> You can still change anything below until the event.'}</span></div>
-    <form class="stack" id="f-speaker" data-token="${esc(token)}" style="gap:16px" novalidate>
+    <form id="f-speaker" data-token="${esc(token)}" novalidate><fieldset class="stack" ${pv ? 'disabled inert' : ''} style="gap:16px;border:0;padding:0;margin:0;min-width:0">
       <section class="panel stack" style="gap:12px"><div><h3 style="margin:0">About you</h3><span class="hint">This goes on our flyers and the event page.</span></div>
         <label>Name<input id="sp-name" maxlength="120" value="${esc(i.name || '')}"></label>
         <div class="grid2"><label>Job title<input id="sp-title" maxlength="100" value="${esc(i.title || '')}"></label><label>Company<input id="sp-company" maxlength="100" value="${esc(i.company || '')}"></label></div>
@@ -3472,7 +3483,7 @@ function viewSpeaker(){
         <label class="check"><input type="checkbox" id="sp-deck-none" ${i.slides_none ? 'checked' : ''}> I’m not using slides</label>
         <label>Anything you need in the room? <span class="hint">Optional. The room has a screen, a clicker, and microphones.</span><textarea id="sp-room" rows="2" maxlength="600">${esc(i.room || '')}</textarea></label></section>`}
       <div class="err" id="sp-err"></div>
-      <div class="row" style="align-items:center;gap:10px"><button class="btn" type="submit">Save</button>${x.saved ? '<span class="tag ok">Saved</span>' : ''}<span class="hint">You can save what you have now and come back for the rest.</span></div></form>`);
+      <div class="row" style="align-items:center;gap:10px"><button class="btn" type="submit">Save</button>${x.saved ? '<span class="tag ok">Saved</span>' : ''}<span class="hint">You can save what you have now and come back for the rest.</span></div></fieldset></form>`);
 }
 document.addEventListener('change', async ev => {
   const t = ev.target, form = t.closest && t.closest('#f-speaker'); if (!form) return;
@@ -7664,7 +7675,7 @@ function guidePeopleSection(e, isPanel){
     return `<div class="list-row" style="align-items:flex-start;gap:10px;flex-wrap:wrap"><div style="flex:1 1 14rem;min-width:0">
         <div class="ev-title">${isPanel && pos >= 0 ? `<span class="hint">${pos + 1}.</span> ` : ''}${esc(gpName(p)) || 'No name'}${p.field ? ` <span class="hint">· ${esc(p.field)}</span>` : ''}</div>
         <div class="ev-sub">${esc([p.title, p.company].filter(Boolean).join(', '))}${p.email ? `${p.title || p.company ? ' · ' : ''}${esc(p.email)}` : ' <strong>No email yet</strong>'}</div>
-        ${p.status === 'confirmed' ? `<div class="row" style="gap:4px 12px;flex-wrap:wrap;margin-top:4px"><span class="hint">Sent us:</span>${asks.map(([k, , short]) => `<label class="check" style="font-weight:400"><input type="checkbox" class="gp-got" data-ev="${e.id}" data-pid="${p.id}" data-k="${k}" ${gpGot(e.id, p).includes(k) ? 'checked' : ''} ${spkGot(spkPage(e.id, p.id)).includes(k) ? 'disabled title="From their page"' : ''}> ${short.replace(/^your /, '')}</label>`).join('')}</div>${spkRow(e, p)}` : ''}</div>
+        ${p.status === 'confirmed' ? `<div class="row" style="gap:4px 12px;flex-wrap:wrap;margin-top:4px"><span class="hint">Sent us:</span>${asks.map(([k, , short]) => `<label class="check" style="font-weight:400"><input type="checkbox" class="gp-got" data-ev="${e.id}" data-pid="${p.id}" data-k="${k}" ${gpGot(e.id, p).includes(k) ? 'checked' : ''} ${spkGot(spkPage(e.id, p.id)).includes(k) ? 'disabled title="From their page"' : ''}> ${short.replace(/^your /, '')}</label>`).join('')}</div>${spkRow(e, p)}` : hasSpkPage(e) && p.status !== 'declined' ? `<div style="margin-top:6px"><a class="btn ghost small" href="#speaker/preview/${e.id}/${p.id}">See their page</a></div>` : ''}</div>
       <div class="row" style="gap:6px;align-items:center;flex:0 0 auto">${isPanel && pos > 0 ? `<button class="btn ghost small" data-act="gp-move" data-id="${e.id}" data-pid="${p.id}" data-d="-1" aria-label="Earlier in the speaking order">↑</button>` : ''}${isPanel && pos >= 0 && pos < ok.length - 1 ? `<button class="btn ghost small" data-act="gp-move" data-id="${e.id}" data-pid="${p.id}" data-d="1" aria-label="Later in the speaking order">↓</button>` : ''}
         <select class="gp-status" data-ev="${e.id}" data-pid="${p.id}" aria-label="Status" style="width:auto">${Object.entries(GP_STATUS).map(([k, l]) => `<option value="${k}" ${k === (p.status || '') ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>`; };
   return `<section class="stack" style="gap:6px"><div class="section-head"><h3>${isPanel ? 'Panelists' : 'Guests'}</h3><span class="muted">${people.length ? `${ok.length} confirmed${people.length > ok.length ? ` of ${people.length} asked` : ''}` : ''}</span>
@@ -8248,7 +8259,7 @@ function guideBody(){
     ${e ? `<section class="panel stack" style="gap:8px">
       <div><h3 style="margin:0">${esc(e.title)} ${e.draft ? '<span class="tag">Draft</span>' : ''}</h3>
         <div class="ev-sub">${fmtDay(e.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} · ${esc(e.loc) || 'No location yet'} · ${days === 0 ? 'Today' : days > 0 ? `In ${days} day${days === 1 ? '' : 's'}` : `${-days} day${days === -1 ? '' : 's'} ago`}${e.draft ? '' : ` · ${rsvpCount(e.id)} RSVP${rsvpCount(e.id) === 1 ? '' : 's'}${e.cap ? ' of ' + e.cap : ''}`}</div></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn small" data-act="guide-edit" data-id="${e.id}">Edit details</button>${e.draft ? '' : `<a class="btn ghost small" href="#event/${e.id}">See the event page</a>`}${isWs && !g.outside ? '' : `<button class="btn ghost small" data-act="guest-mail" data-id="${e.id}">${isPanel ? 'Panelist emails' : isWs ? 'Presenter emails' : 'Guest emails'}</button>`}<button class="btn ghost small" data-act="fly-open" data-id="${e.id}">Flyer maker</button>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn small" data-act="guide-edit" data-id="${e.id}">Edit details</button>${e.draft ? '' : `<a class="btn ghost small" href="#event/${e.id}">See the event page</a>`}${isWs && !g.outside ? '' : `<button class="btn ghost small" data-act="guest-mail" data-id="${e.id}">${isPanel ? 'Panelist emails' : isWs ? 'Presenter emails' : 'Guest emails'}</button>`}<button class="btn ghost small" data-act="fly-open" data-id="${e.id}">Flyer maker</button>${hasSpkPage(e) ? `<a class="btn ghost small" href="#speaker/preview/${e.id}">See the ${isPanel ? 'panelist' : 'speaker'} page</a>` : ''}
         ${tasks.length ? `<button class="btn ghost small" data-act="guide-plan" data-id="${e.id}">Checklist: ${done} of ${tasks.length} done</button>` : ''}</div>
       ${tasks.length ? `<label style="max-width:22rem">Who’s running this event<select id="guide-runner-change" data-ev="${e.id}">${leadOptions(runner)}</select>
           <span class="hint">They get a reminder the day before each step on the checklist is due. Changing this hands them every unfinished step.</span></label>`
