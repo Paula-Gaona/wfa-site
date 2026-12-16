@@ -559,8 +559,6 @@ table.bulk input,table.bulk select{padding:6px 8px;min-width:120px}
 .hbar .fill{display:block;height:100%;min-width:3px;background:var(--brand-text);border-radius:0 4px 4px 0}
 .hbar:hover .fill{opacity:.8}
 .tile .s{font-size:.8rem;color:var(--muted)}
-.so-far{border-block:1px solid var(--line);padding:22px 0;display:flex;flex-direction:column;gap:6px}
-.so-far strong{font-family:var(--serif);font-weight:700;font-size:clamp(2rem,6vw,3.2rem);line-height:1.05;color:var(--brand-text);font-variant-numeric:lining-nums}
 .career-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(18rem,100%),1fr));gap:10px;align-items:start}
 .career-opt{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .career-opt:has(input:checked){border-color:var(--brand-text);box-shadow:inset 3px 0 0 var(--brand-text)}
@@ -1944,15 +1942,12 @@ function availabilityText(a){
   if (!a) return '';
   return [(a.months || []).length ? 'Months: ' + a.months.join(', ') : '', (a.slots || []).length ? 'Times: ' + slotRanges(a.slots) : ''].filter(Boolean).join(' · ');
 }
-// The club's first day. The Partner with us page shows how many members joined in the days since then.
-const CLUB_START = '2026-09-15';
-const daysActive = () => Math.round((Date.parse(todayIso()) - Date.parse(CLUB_START)) / 864e5);
 function viewPartners(){
-  const s = db.pstats;
-  const soFar = s && s.members ? `<div class="so-far"><strong>${s.members.toLocaleString('en-US')} members in ${daysActive().toLocaleString('en-US')} days</strong><span class="muted">Since September 15, 2026</span></div>` : '';
+  const s = db.pstats, tile = (v, l) => `<div class="tile"><span class="v">${v}</span><span class="l">${l}</span></div>`;
   const ans = s ? s.answered : 0;
   const stats = s && s.members ? `<section class="stack" style="gap:16px">
       <div class="section-head"><h2>Who our members are</h2><span class="muted">Live from our member profiles</span></div>
+      <div class="tiles">${tile(s.members, 'Members')}${tile(s.events, 'Events held')}${s.by_type ? '' : tile(s.avg_attendance, 'Average attendance')}</div>
       <div class="stats-grid">
         ${s.by_type && s.by_type.length ? `<section class="panel"><div><h3>Average attendance by event type</h3><span class="hint">Average event attendance</span></div>
           ${hbars(s.by_type.map(x => [catName(x.cat), x.avg, `${catName(x.cat)}: ${x.avg} on average across ${x.events} event${x.events === 1 ? '' : 's'}`]))}</section>` : ''}
@@ -1969,7 +1964,6 @@ function viewPartners(){
       <p style="font-size:1.15rem">The Wolverine Finance Association connects firms and professionals with Utah Valley University students preparing for careers in investment banking, private equity, corporate finance, wealth management, and more. Whether you have an hour or a recruiting season, there’s a way to get involved.</p>
       <div class="row" style="gap:10px"><button class="btn" data-act="p-jump">Get in touch</button><span class="hint">Takes about 2 minutes. An officer replies within a few days, however you’d like to be reached.</span></div>
     </section>
-    ${soFar}
     ${stats}
     <section class="stack" style="gap:16px">
       <div class="section-head"><h2>Ways to work with us</h2></div>
