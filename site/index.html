@@ -1943,12 +1943,13 @@ function availabilityText(a){
   if (!a) return '';
   return [(a.months || []).length ? 'Months: ' + a.months.join(', ') : '', (a.slots || []).length ? 'Times: ' + slotRanges(a.slots) : ''].filter(Boolean).join(' · ');
 }
-// The club's first day. The Partner with us page counts the days since then, next to members and events.
+// The club's first day. The Partner with us page counts the days since then, next to members and guest speaker attendance.
 const CLUB_START = '2026-09-15';
 const daysActive = () => Math.round((Date.parse(todayIso()) - Date.parse(CLUB_START)) / 864e5);
 function viewPartners(){
   const s = db.pstats, tile = (v, l, sub) => `<div class="tile"><span class="v">${v}</span><span class="l">${l}</span>${sub ? `<span class="s">${sub}</span>` : ''}</div>`;
-  const soFar = s && s.members ? `<div class="tiles so-far">${tile(daysActive().toLocaleString('en-US'), 'Days active', 'Since September 15, 2026')}${tile(s.members, 'Members')}${tile(s.events, s.events === 1 ? 'Event held' : 'Events held')}</div>` : '';
+  const spk = s && (s.by_type || []).find(x => x.cat === 'guest_speaker' && x.avg);   // no guest speakers yet: show events held instead
+  const soFar = s && s.members ? `<div class="tiles so-far">${tile(daysActive().toLocaleString('en-US'), 'Days active', 'Since September 15, 2026')}${tile(s.members, 'Members')}${spk ? tile(spk.avg, 'Average attendance', 'At guest speaker events') : tile(s.events, s.events === 1 ? 'Event held' : 'Events held')}</div>` : '';
   const ans = s ? s.answered : 0;
   const stats = s && s.members ? `<section class="stack" style="gap:16px">
       <div class="section-head"><h2>Who our members are</h2><span class="muted">Live from our member profiles</span></div>
