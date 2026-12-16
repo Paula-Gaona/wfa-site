@@ -4147,8 +4147,13 @@ function interestsForm(u){
 // Saving a section, or confirming it's still right, earns its points for the semester (fall and spring; summer counts as spring).
 const PF_SECTIONS = [['year', 'Year in school', 1], ['majors', 'Majors and minor', 1], ['careers', 'Career interests', 3], ['jobs', 'Job preferences', 3], ['resume', 'Resume', 3]];
 const JOB_KIND_PICK = [['internship', 'Internships'], ['full_time', 'Full-time jobs']], JOB_PLACE_PICK = [['UT', 'In Utah'], ['remote', 'Remote'], ['any', 'Anywhere in the U.S.']];
-function pfTerm(){ const p = mtParts(Date.now()); return `${p.year}-${+p.month >= 8 ? '08' : '01'}-01`; }
-function pfTermName(){ const p = mtParts(Date.now()); return (+p.month >= 8 ? 'Fall ' : 'Spring ') + p.year; }
+// Once the leaderboard is reset at the end of a semester, they count for the next one (same rule as profile_term() in 140-profile-points-follow-season.sql).
+function pfTerm(now = Date.now()){
+  const p = mtParts(now), y = +p.year, m = +p.month, r = db.settings.lbSince ? mtParts(Date.parse(db.settings.lbSince)) : null;
+  const resetSince = mo => !!r && (+r.year > y || (+r.year === y && +r.month >= mo));
+  return m >= 11 && resetSince(11) ? `${y + 1}-01-01` : m >= 8 || (m >= 4 && resetSince(4)) ? `${y}-08-01` : `${y}-01-01`;
+}
+function pfTermName(){ const t = pfTerm(); return (t.slice(5, 7) === '08' ? 'Fall ' : 'Spring ') + t.slice(0, 4); }
 const pfDone = sec => (db.pfChecks || []).some(c => c.section === sec && c.term === pfTerm());
 const pfPts = sec => (PF_SECTIONS.find(x => x[0] === sec) || [])[2] || 0, pfPlural = n => `${n} point${n === 1 ? '' : 's'}`;
 function pfFilled(u, sec){
