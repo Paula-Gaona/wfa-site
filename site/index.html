@@ -3454,7 +3454,7 @@ function viewSpeaker(){
   const left = [[!i.bio, 'your bio', due], [!x.headshot, 'your headshot', due], [!(i.needs || i.needs_none), 'dietary restrictions or accommodations', due], [!i.linkedin_ok, 'whether we can show your LinkedIn QR code', due], [!i.photos || !i.record, 'whether photos and recording are okay', due],
     ...(panel ? [] : [[!i.topic, 'your topic', due], [!(x.slides || i.slides_link || i.slides_none), 'a first draft of your slides, if you’re using them', sdue]])].filter(n => n[0]);
   const yn = (id, val, label, hint) => `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ''}<select id="${id}"><option value="">Choose…</option><option value="yes" ${val === 'yes' ? 'selected' : ''}>Yes</option><option value="no" ${val === 'no' ? 'selected' : ''}>No</option></select></label>`;
-  const fold = (title, md, open) => `<details class="panel spk-fold" ${open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL))}</div></details>`;
+  const fold = (title, md, open) => `<details class="panel spk-fold" data-fold="${title}" ${(ui.spkFolds || {})[token + title] ?? open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL)).replace(/<a href="http/g, '<a target="_blank" rel="noopener" href="http')}</div></details>`;
   const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${panelParts(talk).map(([l]) => '- ' + (PANEL_PARTS_YOU[l] || l)).join('\n')}\n\nNo slides are needed. Our host will then ask each panelist about:\n${PANEL_HOST_QS.map(q => '- ' + q).join('\n')}` : talkOutline(talk).replace(/^## .*\n/, '').replace('cover the four points above in about', 'fill about');
   return page(eyebrow, esc(x.title), `${pv ? `<div class="notice" style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span style="flex:1 1 16rem"><strong>Preview for officers.</strong> This is what ${pv.name ? esc(pv.name) : panel ? 'a panelist' : 'the speaker'} sees${pvWho && (guidePeople(pvEv).find(p => p.id === pvWho) || {}).status === 'confirmed' ? '' : ' once they’re confirmed and you send their link'}. Nothing can be filled in here.</span><button type="button" class="btn ghost small" data-act="guide-open" data-id="${esc(pvEv)}">Back to the guide</button></div>` : ''}<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
     <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
@@ -8959,7 +8959,7 @@ function showModal(inner, after, cls='', c=''){
   m.hidden = false;
   (after || (() => { const x = m.querySelector('.modal-x'); if (x) x.focus(); }))();
 }
-function closeModal(){ document.getElementById('modal').hidden = true; }
+function closeModal(){ document.getElementById('modal').hidden = true; if (ui.photoBack){ const a = ui.photoBack; ui.photoBack = null; history.back(); if (a.isConnected) a.focus({ preventScroll: true }); } }
 function closeNavMenu(){
   const m = document.getElementById('navmenu');
   if (!m || m.hidden) return;
@@ -10562,6 +10562,17 @@ function addPasswordToggles(){
 // (or a pop-up is open), only the menu dots and counts update, so nothing you're writing is lost.
 let liveBusy = false, lastLive = Date.now();
 document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#app form')) ui.dirtyForm = true; }, true);
+// On a speaker's page, photos (the parking stalls and sign) open in a pop-up over the page, so nothing they've typed or opened
+// is lost. The phone's Back button closes the photo. Sections they opened stay open when the page redraws.
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('.spk-fold a[href]'); if (!a || !/\.(jpe?g|png|webp)$/i.test(a.href) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault(); const what = a.textContent.trim().replace(/^(a|an|the) /i, ''), cap = esc(what.charAt(0).toUpperCase() + what.slice(1));
+  showModal(`<div class="modal-in" style="gap:10px;padding:16px"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><strong>${cap}</strong><button class="btn ghost small modal-x" style="float:none;font-size:.9rem;padding:6px 12px" data-act="close">Close</button></div>
+    <img src="${esc(a.href.replace(SITE_URL, ''))}" alt="${cap}" style="display:block;max-width:100%;max-height:72vh;margin:0 auto;object-fit:contain"></div>`);
+  ui.photoBack = a; history.pushState({ photo: 1 }, '');
+});
+window.addEventListener('popstate', () => { if (ui.photoBack){ ui.photoBack = null; closeModal(); } });
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.fold) (ui.spkFolds || (ui.spkFolds = {}))[(location.hash.split('/')[1] || '') + d.dataset.fold] = d.open; }, true);
 document.addEventListener('click', e => { if (ui.jobDrop && !(e.target.closest && e.target.closest('.job-drop'))) document.querySelectorAll('[data-jobdrop][open]').forEach(x => { x.open = false; }); });
 // Listings stay open when the page redraws.
 document.addEventListener('toggle', e => { const dr = e.target.dataset && e.target.dataset.jobdrop;
