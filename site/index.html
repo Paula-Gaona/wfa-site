@@ -3439,17 +3439,17 @@ function viewSpeaker(){
   const panel = x.cat === 'panel', i = { name: x.name, title: x.job, company: x.company, ...(x.info || {}) }, e = { date: x.date, start: String(x.start || '').slice(0, 5), end: String(x.end || '').slice(0, 5), loc: x.loc, dress: x.dress, dressNote: x.dress_note };
   const eyebrow = panel ? 'Panelist' : 'Guest speaker', who = x.contact && x.contact.email ? `${esc(x.contact.name || 'Your officer contact')}, <a href="mailto:${esc(x.contact.email)}">${esc(x.contact.email)}</a>` : 'Reply to the email this link came in';
   if (!x.can_edit) return page(eyebrow, esc(x.title), '<div class="panel"><p style="margin:0">This event is over. Thank you for being part of it!</p></div>');
-  const T = panel ? panelTimes(x.target || x.n, x.sched, evDur(e)) : null, talk = panel ? T.m.talk : +x.talk || talkDefault(e, x.n || 1), due = x.due || '', sdue = spkSlidesDue(x.date, due), by = d => d && d >= todayIso() ? 'by ' + niceDay(d) : 'as soon as you can';
+  const T = panel ? panelTimes(x.target || x.n, x.sched, evDur(e)) : guestTimes(e, x.n, x.sched, x.talk), talk = T.m.talk, due = x.due || '', sdue = spkSlidesDue(x.date, due), by = d => d && d >= todayIso() ? 'by ' + niceDay(d) : 'as soon as you can';
   const left = [[!i.bio, 'your bio', due], [!x.headshot, 'your headshot', due], [!(i.needs || i.needs_none), 'dietary restrictions or accommodations', due], [!i.linkedin_ok, 'whether we can show your LinkedIn QR code', due], [!i.photos || !i.record, 'whether photos and recording are okay', due],
     ...(panel ? [] : [[!i.topic, 'your topic', due], [!(x.slides || i.slides_link || i.slides_none), 'a first draft of your slides, if you’re using them', sdue]])].filter(n => n[0]);
   const yn = (id, val, label, hint) => `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ''}<select id="${id}"><option value="">Choose…</option><option value="yes" ${val === 'yes' ? 'selected' : ''}>Yes</option><option value="no" ${val === 'no' ? 'selected' : ''}>No</option></select></label>`;
   const fold = (title, md, open) => `<details class="panel spk-fold" ${open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL))}</div></details>`;
   const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${panelParts(talk).map(([l]) => '- ' + (PANEL_PARTS_YOU[l] || l)).join('\n')}\n\nNo slides are needed. Our host will then ask each panelist about:\n${PANEL_HOST_QS.map(q => '- ' + q).join('\n')}` : talkOutline(talk).replace(/^## .*\n/, '').replace('cover the four points above in about', 'fill about');
   return page(eyebrow, esc(x.title), `<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
-    <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel ? '' : ', then Q&A'}</dd>
+    <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
       ${dressLine(e) ? `<dt>What to wear</dt><dd>${esc(dressLine(e))}</dd>` : ''}<dt>Questions?</dt><dd>${who}</dd></dl></section>
     ${(x.questions || []).length ? fold('Questions from students', 'These are the questions students will ask you during the Q&A:\n' + x.questions.map(q => '- ' + String(q).replace(/\s+/g, ' ')).join('\n'), true) : ''}
-    ${fold('Schedule', (panel ? panelSched(e, T) : guestSched(e, talk, Math.max(1, x.n))).join('\n'))}
+    ${fold('Schedule', (panel ? panelSched(e, T) : guestSched(e, T)).join('\n'))}
     ${fold('Parking and arrival', panel ? parkingMd(e, 25, 10) : parkingMd(e, 20, 15))}
     ${fold(panel ? 'What to cover in your talk' : 'Optional outline for your talk', cover)}
     <div class="${left.length ? 'notice' : 'panel'}"><span>${left.length ? `<strong>Still to send:</strong><ul style="margin:4px 0 0;padding-left:1.2rem">${left.map(([, what, d]) => `<li>${what.charAt(0).toUpperCase() + what.slice(1)} <span class="hint">· ${by(d)}</span></li>`).join('')}</ul>` : '<strong>We have everything we need.</strong> You can still change anything below until the event.'}</span></div>
@@ -5280,8 +5280,9 @@ function guestMailModal(id, key){
     <div><h3 style="margin:0">${panel ? 'Panelist emails' : ws ? 'Presenter emails' : 'Guest emails'}</h3><div class="hint">${esc(e.title)} · ${fmtDay(e.date)} at ${fmtTime(e.start)}</div></div>
     <label>Which email<select id="gm-tpl" data-id="${id}">${GUEST_MAILS.filter(m => (!ws || m[0] !== 'two_weeks') && (m[0] !== 'page' || hasSpkPage(e))).map(([k, name, when]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${name} (${when})${k === due ? ' · due now' : ''}</option>`).join('')}</select>
       <span class="hint">Each person gets their own email, which you send from your own inbox so replies come back to you.</span></label>
-    ${panel || ws ? '' : `<label data-gm="talk"${show('talk')}>Speech length <span class="hint">Minutes each speaker talks</span><input id="gm-talk" type="number" min="5" max="90" step="1" value="${+guideOf(id).talk || talkDefault(e, n)}">
-      <span class="hint">${hasSpkPage(e) ? 'The invitation, and the schedule and outline on their page, are' : 'The schedule and the speaker outline in the invitation are'} sized to this. ${evDur(e) ? `The event is ${evDur(e)} minutes: ${GM_ARRIVE} for people to arrive, ${GM_INTRO} for the introduction, and ${GM_WRAP} to wrap up. What’s left after the speech is Q&A.` : ''}</span></label>`}
+    ${panel || ws ? '' : hasSpkPage(e) ? (T => `<div data-gm="talk"${show('talk')} class="row" style="gap:6px 10px;align-items:center;flex-wrap:wrap"><span><strong>Schedule:</strong> ${T.m.talk}-minute talk${T.n > 1 ? ' each' : ''}, ${T.m.qa} minutes of Q&A</span><button type="button" class="btn ghost small" data-act="sched-go" data-id="${id}">Change it on the guide</button></div>`)(guestTimesOf(e))
+      : `<label data-gm="talk"${show('talk')}>Speech length <span class="hint">Minutes each speaker talks</span><input id="gm-talk" type="number" min="5" max="90" step="1" value="${talkDefault(e, n)}">
+      <span class="hint">The schedule and the speaker outline in the invitation are sized to this. ${evDur(e) ? `The event is ${evDur(e)} minutes: ${GM_ARRIVE} for people to arrive, ${GM_INTRO} for the introduction, and ${GM_WRAP} to wrap up. What’s left after the speech is Q&A.` : ''}</span></label>`}
     <label data-gm="phone"${show('phone')}>${gr.length > 1 ? 'Phone number of the guide at the door' : 'Your phone number'}<input id="ar-phone" type="tel" data-vcheck="phone" maxlength="20" placeholder="(801) 555-0123" value="${esc(phone)}">
       <span class="hint">Guests text this number when they’ve parked or if they’re running late. It only goes in this email (and is remembered on this device).</span></label>
     <label data-gm="early"${show('early')}>Arrive how early<select id="ar-early">${AR_EARLY.map(([a, b]) => `<option value="${a}-${b}" ${a === early ? 'selected' : ''}>${b} to ${a} minutes before</option>`).join('')}</select>
@@ -5297,14 +5298,40 @@ document.addEventListener('change', ev => {
   const id = (document.querySelector('[data-act="gm-go"]') || {}).dataset?.id, e = evById(id), [a, b] = ev.target.value.split('-').map(Number), h = document.getElementById('ar-early-hint');
   if (e && h) h.textContent = 'About ' + arriveWindow(e, a, b) + '. A guide waits at the entrance for this window.';
 });
-// A guest speaker event's schedule, with clock times counted from the start, and the optional outline for the talk.
-function guestSched(e, talk, n){
-  const dur = evDur(e), qa = dur ? Math.max(0, dur - GM_FIXED - talk * n) : 15; let clock = 0;
+// A guest speaker event's schedule: the suggested minutes, with any numbers officers changed on the guide on top. The Q&A
+// gets whatever's left. The guide, the invitation, and the speaker's page all use this. talk: a length saved the old way.
+const GUEST_KEYS = ['arrive', 'intro', 'talk', 'qa', 'wrap'];
+function guestTimes(e, n, sched, talk){
+  n = Math.max(1, +n || 1); const len = evDur(e) || 60, own = { ...(talk ? { talk } : {}), ...(sched || {}) }, set = {}, m = {};
+  const base = { arrive: GM_ARRIVE, intro: GM_INTRO, talk: talkDefault({ ...e, start: '00:00', end: String(Math.floor(len / 60)).padStart(2, '0') + ':' + String(len % 60).padStart(2, '0') }, n), wrap: GM_WRAP };
+  const pick = k => { const v = Math.round(+own[k]); m[k] = own[k] != null && own[k] !== '' && v >= (k === 'talk' ? 1 : 0) && v <= 300 ? v : base[k]; if (m[k] !== base[k]) set[k] = m[k]; };
+  ['arrive', 'intro', 'talk', 'wrap'].forEach(pick);
+  base.qa = Math.max(0, len - m.arrive - m.intro - m.talk * n - m.wrap); pick('qa');
+  return { n, len, base, set, m, total: m.arrive + m.intro + m.talk * n + m.qa + m.wrap };
+}
+// How many speakers the schedule is for: whoever's confirmed, or everyone being asked until someone is.
+function guestN(id){ const l = guidePeople(id), ok = l.filter(p => p.status === 'confirmed').length; return Math.max(1, ok || l.filter(p => p.status !== 'declined').length || ((evById(id) || {}).speakers || []).length); }
+const guestTimesOf = e => guestTimes(e, guestN(e.id), guideOf(e.id).sched, guideOf(e.id).talk);
+function guestSched(e, T){
+  const m = T.m, n = T.n; let clock = 0;
   const line = (mins, text) => { const l = `- **${clockAt(e, clock)}:** ${text}`; clock += mins; return l; };
-  return [line(GM_ARRIVE, `Students arrive and get food (${GM_ARRIVE} min)`), line(GM_INTRO, `The host introduces you (${GM_INTRO} min)`),
-    line(talk * n, n > 1 ? `Presentations (${n} speakers, ${talk} min each)` : `Your presentation (${talk} min)`),
-    qa ? line(qa, `Q&A (${qa} min)`) : '', line(GM_WRAP, `Wrap-up (${GM_WRAP} min)`),
+  return [m.arrive ? line(m.arrive, `Students arrive and get food (${m.arrive} min)`) : '', m.intro ? line(m.intro, `The host introduces you (${m.intro} min)`) : '',
+    line(m.talk * n, n > 1 ? `Presentations (${n} speakers, ${m.talk} min each)` : `Your presentation (${m.talk} min)`),
+    m.qa ? line(m.qa, `Q&A (${m.qa} min)`) : '', m.wrap ? line(m.wrap, `Wrap-up (${m.wrap} min)`) : '',
     line(GM_NETWORK, `Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`)].filter(Boolean);
+}
+// The schedule on the guide, changed right in the table (the panel's version is panelSchedule).
+function guestSchedule(e){
+  const ev = e || { start: '', end: '' }, T = e ? guestTimesOf(e) : guestTimes(ev, 1, ui.guestSched), t = talkSplit(T.m.talk), over = T.total - T.len; let at = 0;
+  const rows = [['arrive', T.m.arrive, 'Students arrive and get food'], ['intro', T.m.intro, 'The host introduces the speaker' + (T.n > 1 ? 's' : '')], ['talk', T.m.talk * T.n, T.n > 1 ? `Presentations: ${T.n} speakers, ${T.m.talk} minutes each` : 'The speaker’s presentation'], ['qa', T.m.qa, 'Q&A with students'], ['wrap', T.m.wrap, 'Wrap-up']];
+  const tr = ([k, m, label]) => { const from = at; at += m;
+    return `<tr><td style="white-space:nowrap">${e && e.start ? clockAt(e, from) + '–' + clockAt(e, at) : m + ' min'}</td><td>${label}${T.set[k] != null ? ' <span class="tag">Changed</span>' : ''}</td>
+      <td style="white-space:nowrap"><input class="ps-min" type="number" min="${k === 'talk' ? 1 : 0}" max="120" step="1" inputmode="numeric" value="${T.m[k]}" data-k="${k}" data-guest="1"${e ? ` data-ev="${e.id}"` : ''} aria-label="Minutes: ${label}" style="width:4.5rem"> <span class="hint">${k === 'talk' && T.n > 1 ? 'min each' : 'min'}</span></td></tr>`; };
+  return `<section class="stack" id="guide-sched" style="gap:8px"><div class="section-head"><h3>The schedule</h3>${Object.keys(T.set).length ? `<button class="btn ghost small" data-act="ps-reset" data-guest="1"${e ? ` data-id="${e.id}"` : ''}>Back to suggested</button>` : ''}</div>
+    <span class="hint">Set this before you send the invitation. The invitation and the speaker’s page both use it. If you change it later, their page updates, but an email you already sent doesn’t.</span>
+    <div class="table-wrap"><table><tbody>${rows.map(tr).join('')}<tr><td style="white-space:nowrap">Afterward</td><td>Networking with students</td><td style="white-space:nowrap">up to ${GM_NETWORK} min</td></tr></tbody></table></div>
+    <div class="${over ? 'notice' : 'hint'}"><span><strong>${T.total} of ${T.len} minutes.</strong> ${!over ? 'Change any number. The Q&A gets whatever time is left, unless you set it yourself.' : over > 0 ? `That’s ${over} over. Shorten a part, or make the event longer under Edit details.` : `That leaves ${-over} spare. Lengthen a part, or end early.`}</span></div>
+    <span class="hint">The outline we suggest for ${T.n > 1 ? 'each' : 'the'} ${T.m.talk}-minute talk: background (about ${t.bg} min), career (about ${t.career} min), and advice (about ${t.advice} min).</span></section>`;
 }
 function panelSched(e, T){
   let at = 0;
@@ -5356,8 +5383,7 @@ function guestMailText(key, e, o){
   if (e.cat === 'panel') return panelMailText(key, e, o, { when, loc, weekday, park });
   if (e.cat === 'workshop') return wsMailText(key, e, o, { when, loc, weekday, park });
   if (key === 'invite'){
-    const slides = shiftDay(e.date, -14), qa = dur ? Math.max(0, dur - GM_FIXED - o.talk * o.n) : 15, schedule = guestSched(e, o.talk, o.n).join('\n');
-    const total = GM_FIXED + o.talk * o.n + qa;
+    const slides = shiftDay(e.date, -14), T = hasSpkPage(e) ? guestTimesOf(e) : guestTimes(e, o.n, { talk: o.talk }), talk = T.m.talk, schedule = guestSched(e, T).join('\n'), total = T.total;
     if (hasSpkPage(e)) return { subject: 'Invitation to speak: {event}', closing: 'Sincerely,', body:
 `Hi {first},
 
@@ -5369,7 +5395,7 @@ We serve finance students at every level, from first-years exploring the field t
 - **Event:** {event}
 - **Date and time:** ${when}
 - **Location:** ${loc}
-- **Format:** ${anA(o.talk)} ${o.talk}-minute talk${o.n > 1 ? ' from each speaker' : ''}, then Q&A with students
+- **Format:** ${anA(talk)} ${talk}-minute talk${T.n > 1 ? ' from each speaker' : ''}${T.m.qa ? ', then Q&A with students' : ''}
 - **Length:** ${total} minutes, with up to ${GM_NETWORK} minutes of networking afterward
 
 ## What we’d love to hear about
@@ -5404,7 +5430,7 @@ We ask each guest to cover four things:
 - **What mattered most:** the skills, technical and soft, and the relationships that moved your career forward
 - **Your advice:** what students should be doing now, and what you look for when adding someone to your team
 
-${talkOutline(o.talk)}
+${talkOutline(talk)}
 
 ## What we’ll need from you
 - A headshot and a short bio, for our marketing materials
@@ -5488,11 +5514,12 @@ async function guestMailGo(id){
   const phone = fmtPhone(String(document.getElementById('ar-phone').value || '').trim());
   if (need('phone') && String(phone).replace(/\D/g, '').length < 10) return bad('Enter the phone number guests should text when they’ve parked.');
   const n = Math.max(1, guidePeople(id).filter(p => p.status === 'confirmed').length || to.length), talkEl = document.getElementById('gm-talk'), talk = talkEl ? Math.round(+talkEl.value || 0) : 0;
-  if (!panel && !ws && need('talk') && (talk < 5 || talk > 90)) return bad('Enter how many minutes each speaker talks (5 to 90).');
-  if (!panel && !ws && need('talk') && evDur(e) && talk * n > evDur(e) - GM_FIXED - 5) return bad(`That leaves no time for Q&A. The event is ${evDur(e)} minutes, and ${GM_FIXED} of them go to arriving, the introduction, and the wrap-up${n > 1 ? `, with ${n} speakers` : ''}.`);
+  const own = hasSpkPage(e);   // their schedule is set on the guide, not here
+  if (own && !panel && need('talk')){ const T = guestTimesOf(e); if (T.total > T.len) return bad(`The schedule on the guide runs ${T.total - T.len} minutes over. Fix it there first.`); }
+  if (!own && !ws && need('talk') && (talk < 5 || talk > 90)) return bad('Enter how many minutes each speaker talks (5 to 90).');
+  if (!own && !ws && need('talk') && evDur(e) && talk * n > evDur(e) - GM_FIXED - 5) return bad(`That leaves no time for Q&A. The event is ${evDur(e)} minutes, and ${GM_FIXED} of them go to arriving, the introduction, and the wrap-up${n > 1 ? `, with ${n} speakers` : ''}.`);
   if (need('phone')) try { localStorage.setItem('wfa-arrival-phone', phone); } catch(_){}
   const [a, b] = document.getElementById('ar-early').value.split('-').map(Number);
-  if (hasSpkPage(e) && !panel && need('talk') && talk !== +guideOf(id).talk) await saveGuideQuiet(id, { talk });   // their page uses it too
   if (key === 'page'){
     const go = document.querySelector('[data-act="gm-go"]'); if (go) go.disabled = true;
     try { await spkEnsure(id, to.map(p => p.id));
@@ -7464,7 +7491,7 @@ const GUIDE_PEOPLE = [['Todd Aubin', 'Finance Department Administrative Assistan
   ['Emmy Bell', 'Director of Marketing and Communications', 'Approves marketing materials and posts them on the WSB screens and Instagram.']];
 // [days from the event, when, what, details, guest email to write, extra: 'roles' | 'food']
 const GUIDE_STEPS = [
-  [-56, 'As soon as the event is decided', 'Settle the speaker, topic, and date', 'Get the place and time reserved through Todd, with an estimated guest count. That estimate is the starting RSVP maximum.', '', '',
+  [-56, 'As soon as the event is decided', 'Settle the speaker, topic, and date', 'Get the place and time reserved through Todd, with an estimated guest count. That estimate is the starting RSVP maximum. Then check the schedule above, since the invitation uses it.', '', '',
     [['Settle the speaker, topic, and date'], ['Reserve the place and time through Todd, with an estimated guest count']]],
   [-49, 'Once the speaker has agreed informally', 'Email the official invitation', 'It gives the date, time, location, and how long they’d speak, and asks them to reply if they can make it. Everything else waits for their page.', 'invite', '',
     [['Email the speaker the official invitation']]],
@@ -8231,7 +8258,7 @@ function guideBody(){
     </section>` : ''}
     ${e && isWs ? wsBox(e) : ''}
     ${e && (!isWs || g.outside) ? guidePeopleSection(e, isPanel) : ''}
-    ${isPanel ? panelSchedule(e, target) : ''}
+    ${isPanel ? panelSchedule(e, target) : isWs ? '' : guestSchedule(e)}
     <section class="stack" style="gap:6px"><div class="section-head"><h3>How to plan</h3></div><div>${STEPS.map(step).join('')}</div></section>
     <section class="stack" style="gap:6px"><div class="section-head"><h3>What to bring</h3>${e ? `<span class="muted">${items.filter(([k]) => tick.includes(k)).length} of ${items.length} packed</span>` : ''}</div>
       ${e ? `<div class="stack" style="gap:6px">${items.map(([k, label]) => `<label style="display:flex;flex-direction:row;gap:10px;align-items:flex-start;font-weight:400"><input type="checkbox" class="pack-item" data-ev="${e.id}" data-k="${k}" ${tick.includes(k) ? 'checked' : ''} style="width:auto;flex:none;margin-top:4px"><span>${label}</span></label>`).join('')}</div><span class="hint">Ticks are saved on this device only.</span>`
@@ -11336,7 +11363,9 @@ document.addEventListener('click', async ev => {
       const r = await sb.from('events').update({ speakers: sp }).eq('id', id).select('id');
       if (r.error) toast(errMsg(r.error)); else if (Array.isArray(r.data) && !r.data.length) toast('Only a president can change an event that’s already posted. Ask one to press this button.');
       else { e.speakers = sp; await load(); render(); toast('The event page now lists them'); } break; }
-    case 'ps-reset': if (evById(id)) await saveGuide(id, { sched: {} }, 'Back to the suggested schedule'); else { ui.guideSched = null; render(); } break;
+    case 'ps-reset': if (evById(id)) await saveGuide(id, { sched: {}, talk: null }, 'Back to the suggested schedule'); else { ui[t.dataset.guest ? 'guestSched' : 'guideSched'] = null; render(); } break;
+    case 'sched-go': closeModal(); ui.guideEv = id; ui.officerTab = 'guide'; if (route() !== 'officer') location.hash = 'officer/guide'; else { history.pushState(null, '', ui._hash = '#officer/guide'); render(); }
+      setTimeout(() => { const el = document.getElementById('guide-sched'); if (el) el.scrollIntoView({ block: 'center' }); }, 150); break;
     case 'guide-open': closeModal(); ui.guideEv = id; ui.officerTab = 'guide'; if (route() !== 'officer') location.hash = 'officer/guide'; else { history.pushState(null, '', ui._hash = '#officer/guide'); render(); } window.scrollTo(0, 0); break;
     case 'mail-tpl': readMail(); useTemplate(t.dataset.tpl); render(); break;
     case 'mail-to': ui.mail.aud = t.dataset.aud; ui.mail.ev = ''; ui.mail.evs = []; useTemplate(t.dataset.tpl); ui.officerTab = 'email'; render(); window.scrollTo(0,0); break;
@@ -11798,8 +11827,8 @@ document.addEventListener('change', async e => {
   if (e.target.classList.contains('ps-min')){
     // A schedule number changed by hand. Back at the suggested number, it stops counting as changed.
     const evId = e.target.dataset.ev, k = e.target.dataset.k, v = Math.max(0, Math.min(300, Math.round(+e.target.value || 0)));
-    const sched = { ...(evById(evId) ? guideOf(evId).sched : ui.guideSched), [k]: v };
-    if (!evById(evId)){ ui.guideSched = sched; render(); } else await saveGuide(evId, { sched }, 'Schedule updated');
+    const mine = e.target.dataset.guest ? 'guestSched' : 'guideSched', sched = { ...(evById(evId) ? guideOf(evId).sched : ui[mine]), [k]: e.target.value.trim() === '' ? '' : v };   // blank = the suggested number
+    if (!evById(evId)){ ui[mine] = sched; render(); } else await saveGuide(evId, { sched }, 'Schedule updated');
   }
   if (e.target.classList.contains('fly-up')){
     const file = e.target.files && e.target.files[0], evId = e.target.dataset.ev, k = e.target.dataset.k; if (!file) return;
