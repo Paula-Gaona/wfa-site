@@ -15,6 +15,8 @@
 //   * a start-of-semester reminder to update your profile, in January, May, and August (see 67-profile-reminders.sql)
 //   * leaderboard seasons (see 141-season-end-dates.sql): ends a season after its last day and tells the presidents who
 //     won; a last call for points a week before, and a notification the day before
+//   * virtual events (see 142-virtual-events.sql): the join link to everyone who signs up, even with club emails off; a
+//     reminder to send a screenshot after one another organization hosted; and a note when a screenshot isn't approved
 //   * survey reminders at the times an officer picked in the survey builder, to members who haven't answered, with the
 //     points they can earn (see 74-survey-reminders.sql)
 //   * (not an email) applies the automatic leaderboard point rules each run (see 56-point-rules.sql)
@@ -182,6 +184,28 @@ function htmlEmail(bodyHtml: string, button: { label: string; url: string }, foo
     <p style="margin:24px 0"><a href="${escHtml(button.url)}" style="background:#1f4d2e;color:#ffffff;padding:12px 22px;border-radius:3px;text-decoration:none;font-weight:bold;display:inline-block">${escHtml(button.label)}</a></p>${after}</div>
   <div style="padding:0 20px 20px;font-size:12px;color:#5e6b60">${footer}</div>
 </div>`;
+}
+
+// The email with a virtual event's join link (142-virtual-events.sql). Only the parts that fit the person are included:
+// guests don't earn points, and events another organization hosts need a screenshot instead of a code.
+type LinkRow = { event_id: string; email: string; first: string; guest: boolean; earns: boolean; changed: boolean; url: string;
+  title: string; cat: string; date: string; start_time: string; end_time: string; host: string; points: number };
+function linkEmail(r: LinkRow, site: string) {
+  const start = mtMs(r.date, r.start_time), page = `${site}/#event/${r.event_id}`, hello = `Hi ${r.first.trim() || 'there'},`;
+  const when = `${fmtDay(start)} at ${fmtTime(start)} MT`;
+  const lead = r.changed ? `The link for ${r.title} on ${when} has changed. Here's the new one to join:`
+    : `You're signed up for ${r.title} on ${when}. It's virtual, so here's your link to join:`;
+  const pts = !r.earns || !(r.points > 0) ? '' : r.host
+    ? `To get your ${r.points} points, take a screenshot during the event that shows the event name and your name. Upload it on the event page within 48 hours after it ends.`
+    : 'To get your points, type in the code we share during the call on the event page.';
+  const cancel = r.guest ? '' : `Can't make it anymore? Cancel your ${r.cat === 'case_competition' ? 'registration' : 'RSVP'} on the event page.`;
+  const after = [pts, cancel].filter(Boolean);
+  const p = (x: string) => `<p style="margin:0 0 12px">${x}</p>`;
+  const pageLink = (x: string) => escHtml(x).replace('event page', `<a href="${escHtml(page)}" style="color:#1f4d2e">event page</a>`);
+  const footer = `You're getting this because you signed up for this event on the Wolverine Finance Association site. Please don't share the link.`;
+  return { to: [r.email], subject: r.changed ? `New link for ${r.title}` : `Your link for ${r.title}`,
+    html: htmlEmail(p(escHtml(hello)) + p(escHtml(lead)), { label: 'Join the event', url: r.url }, footer, after.map((x) => p(pageLink(x))).join('')),
+    text: `${hello}\n\n${lead}\n\n${r.url}${after.map((x) => `\n\n${x}`).join('')}\n\nEvent page: ${page}` };
 }
 
 // The confirmation a firm gets after registering for a career fair.
@@ -632,6 +656,54 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       }
     }
 
+    // Virtual events (142-virtual-events.sql). Everyone who signs up is emailed the join link, whatever their email
+    // settings, since they need it to attend. Each one is recorded first, and cleared again if the email doesn't go out.
+    const { data: linkRows } = await db.rpc('virtual_links_due');
+    const links = ((linkRows || []) as LinkRow[]).filter((r) => !testSet.has(r.email));
+    for (let i = 0; i < links.length; i += 100) {
+      const chunk = links.slice(i, i + 100);
+      const rec = await db.from('event_link_sent').upsert(chunk.map((r) => ({ event_id: r.event_id, email: r.email, url: r.url, sent_at: new Date().toISOString() })));
+      if (rec.error) break;
+      const r = await resendBatch(chunk.map((x) => linkEmail(x, site)));
+      // One bad address can fail the whole batch, so try them one at a time. Any that still fail are tried again next run.
+      if (!r.ok) for (const x of chunk) {
+        await new Promise((res) => setTimeout(res, 600));
+        const one = chunk.length > 1 ? await resendBatch([linkEmail(x, site)]) : r;
+        if (!one.ok) await db.from('event_link_sent').delete().eq('event_id', x.event_id).eq('email', x.email);
+      }
+      await new Promise((res) => setTimeout(res, 600));
+    }
+    // Screenshots an officer didn't approve: tell the member why, and that they can send another one.
+    const { data: turned } = await db.from('attendance_claims').select('event_id, email, reason, reviewed_at').eq('status', 'denied').neq('proof', '').is('told_at', null).limit(100);
+    if (turned?.length) {
+      const { data: tevs } = await db.from('events').select('id, title, date, end_time').in('id', [...new Set(turned.map((c) => c.event_id))]);
+      const evOf = new Map((tevs || []).map((e) => [e.id, e]));
+      for (const c of turned) {
+        const { data: got } = await db.from('attendance_claims').update({ told_at: new Date().toISOString() }).eq('event_id', c.event_id).eq('email', c.email).eq('status', 'denied').is('told_at', null).select('email');
+        const ev = evOf.get(c.event_id);
+        if (!got?.length || !ev || testSet.has(c.email)) continue;
+        const due = Math.max(mtMs(ev.date, ev.end_time), Date.parse(c.reviewed_at)) + 48 * HOUR, link = `${site}/#event/${ev.id}`;
+        const subject = `Your screenshot for ${ev.title} wasn't approved`;
+        const body = `An officer couldn't approve your screenshot for ${ev.title}.${c.reason ? `\n\nWhy: ${c.reason}` : ''}\n\nYou can send another one on the event page until ${fmtDay(due)} at ${fmtTime(due)}. It needs to show the event name and your name.`;
+        const reached = await sendPush(db, pushOn && hasDevice.has(c.email) ? [c.email] : [], subject, c.reason || 'Tap to send another one.', link, `proof-no-${ev.id}`);
+        if (!reached.size) await resendBatch([{ to: [c.email], subject, html: htmlEmail(`<p style="margin:0 0 12px">${escHtml(hi(c.email))}</p><p style="margin:0 0 12px;white-space:pre-wrap">${escHtml(body)}</p>`, { label: 'Send another screenshot', url: link }, `You're getting this because you sent a screenshot for this event on the Wolverine Finance Association site.`), text: `${hi(c.email)}\n\n${body}\n\nSend another screenshot: ${link}` }]);
+      }
+    }
+    // Once a night: delete screenshots from past leaderboard seasons (they may show other people). Kept at least 14 days,
+    // so nothing still waiting for review is lost.
+    { const p = mtParts(Date.now());
+      if (p.hour === 3 && p.minute < 10) {
+        const { data: ls } = await db.from('settings').select('lb_since').eq('id', 1).single();
+        const before = Math.min(ls?.lb_since ? Date.parse(ls.lb_since) : 0, Date.now() - 14 * DAY), box = db.storage.from('event-proofs');
+        const { data: folders } = await box.list('', { limit: 1000 });
+        for (const f of folders || []) {
+          const { data: files } = await box.list(f.name, { limit: 1000 });
+          const old = (files || []).filter((x) => Date.parse(x.updated_at || x.created_at || '') < before).map((x) => `${f.name}/${x.name}`);
+          if (old.length) await box.remove(old);
+        }
+      }
+    }
+
     // Start-of-semester profile check (see 67-profile-reminders.sql): January, May, and August, on the 8th at 10 AM
     // Mountain Time (or the first run after). Claimed in profile_reminders first so it only goes out once.
     if (cfg?.profile_reminders !== false) {
@@ -872,7 +944,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
     let used = await sentToday();
     const cap = Math.max(0, Math.min(5000, Number(cfg.daily_cap ?? 500)));
 
-    const EV_COLS = 'id, title, cat, date, start_time, end_time, loc, descr, draft, test, reg_mode, dress_code, dress_note, qa_enabled, speakers, rsvp_closes, reg_deadline, cap';
+    const EV_COLS = 'id, title, cat, date, start_time, end_time, loc, descr, draft, test, reg_mode, dress_code, dress_note, qa_enabled, speakers, rsvp_closes, reg_deadline, cap, host, is_virtual, points';
     const { data: events0 } = await db.from('events').select(EV_COLS)
       .eq('draft', false).eq('test', false).neq('cat', 'officer_meeting')
       .gte('date', isoDay(now - 2 * DAY)).lte('date', isoDay(now + 8 * DAY));
@@ -903,6 +975,11 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       const { data: rs } = await db.from('rsvps').select('email').eq('event_id', ev.id);
       return (rs || []).map((x) => x.email);
     }
+
+    // Join links for virtual events, and who's signed up to see each one.
+    const virtualIds = events.filter((e) => e.is_virtual).map((e) => e.id);
+    const { data: joinRows } = virtualIds.length ? await db.from('event_links').select('event_id, url').in('event_id', virtualIds) : { data: [] };
+    const joinUrl = new Map<string, string>((joinRows || []).map((x) => [x.event_id, x.url]));
 
     // Work out everything that's due. Each job has an email list and a notification list.
     type Job = { ev: typeof events[number]; kind: string; emailTo: string[]; pushTo: string[]; subject: string;
@@ -993,6 +1070,10 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
           (gr || []).forEach((g) => { if (!byEmail.has(g.email)) { guestTo.push(g.email); firstName.set(g.email, String(g.first || '').trim()); } });
           guestTo = [...new Set(guestTo)];
         }
+        // Virtual events: the join link goes only to people who signed up, since this reminder can go to everyone.
+        const join = ev.is_virtual ? joinUrl.get(ev.id) || '' : '', joinSet = new Set(join ? [...await signedUp(ev), ...guestTo] : []);
+        const joinHtml = (email: string) => joinSet.has(email) ? `<p style="margin:0 0 12px"><strong>Join here:</strong> <a href="${escHtml(join)}" style="color:#1f4d2e">${escHtml(join)}</a></p>` : '';
+        const joinText = (email: string) => joinSet.has(email) ? `\nJoin here: ${join}` : '';
         // Day of: people whose question was starred (picked to be asked) get it back, with a heads-up that the host will call on
         // them to ask it themselves (so the speaker can see who's asking).
         const asked = new Map<string, string[]>();
@@ -1008,9 +1089,9 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
         const askers = real([...asked.keys()]).filter((e) => byEmail.has(e) && getsEmail(e, 'events'));
         const emailTo = [...new Set([...base.filter((e) => getsEmail(e, 'events') && !(r.key === '1d' && crewSet.has(e))), ...guestTo, ...askers])];
         jobs.push({ ev, kind, subject, emailTo, pushTo: base.filter((e) => getsPush(e, 'events')),
-          html: (g, email) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 16px">${escHtml(lead)}</p>${qaHtml(email)}${details}` +
+          html: (g, email) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 16px">${escHtml(lead)}</p>${qaHtml(email)}${joinHtml(email)}${details}` +
             (r.key === '1d' ? prepHtml() : dressShort ? `<p style="margin:0 0 6px"><strong>Dress:</strong> ${escHtml(dressShort)}</p>` : ''), { label, url: link }, footer),
-          text: (g, email) => `${g}\n\n${lead}${qaText(email)}\n\n${when}\n${ev.loc || ''}\n\n${ev.descr || ''}` +
+          text: (g, email) => `${g}\n\n${lead}${qaText(email)}\n\n${when}\n${ev.loc || ''}${joinText(email)}\n\n${ev.descr || ''}` +
             (r.key === '1d' ? prepText() : dressShort ? `\n\nDress: ${dressShort}` : '') + `\n\n${label}: ${link}`,
           push: { title: subject, body: `${fmtTime(start)}${ev.loc ? ' - ' + ev.loc : ''}`, url: link } });
       }
@@ -1044,24 +1125,40 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       }
 
       // Check-in is open (15 minutes before the start): a notification only, to people signed up who haven't checked in.
-      if (pushOn && !already.has(ev.id + '|checkin_open')) {
+      const codeWhere = ev.is_virtual ? 'the code shared on the call' : 'the code on screen';
+      if (pushOn && !ev.host && !already.has(ev.id + '|checkin_open')) {
         const sendAt = start - 15 * 60000;
         if (now >= sendAt && now < end) {
           const { data: att } = await db.from('attendance').select('email').eq('event_id', ev.id);
           const here = new Set((att || []).map((x) => x.email));
           const base = real(await signedUp(ev)).filter((e) => !here.has(e));
           jobs.push({ ev, kind: 'checkin_open', subject: '', emailTo: [], pushTo: base.filter((e) => getsPush(e, 'checkin')),
-            html: () => '', text: () => '', push: { title: `Check-in is open: ${ev.title}`, body: 'Tap to check in with the code on screen.', url: link } });
+            html: () => '', text: () => '', push: { title: `Check-in is open: ${ev.title}`, body: `Tap to check in with ${codeWhere}.`, url: link } });
         }
       }
       // A second nudge when the event starts, to people signed up who still haven't checked in. Only after the
       // 15-minute one went out on an earlier run, so nobody gets both at once.
-      if (pushOn && already.has(ev.id + '|checkin_open') && !already.has(ev.id + '|checkin_start') && now >= start && now < end) {
+      if (pushOn && !ev.host && already.has(ev.id + '|checkin_open') && !already.has(ev.id + '|checkin_start') && now >= start && now < end) {
         const { data: att } = await db.from('attendance').select('email').eq('event_id', ev.id);
         const here = new Set((att || []).map((x) => x.email));
         const base = real(await signedUp(ev)).filter((e) => !here.has(e));
         jobs.push({ ev, kind: 'checkin_start', subject: '', emailTo: [], pushTo: base.filter((e) => getsPush(e, 'checkin')),
-          html: () => '', text: () => '', push: { title: `Starting now: ${ev.title}`, body: 'You haven\'t checked in yet. Tap to check in with the code on screen.', url: link } });
+          html: () => '', text: () => '', push: { title: `Starting now: ${ev.title}`, body: `You haven't checked in yet. Tap to check in with ${codeWhere}.`, url: link } });
+      }
+
+      // A virtual event someone else hosted: 30 minutes after it ends, remind people who signed up to send their screenshot.
+      if (ev.is_virtual && ev.host && !already.has(ev.id + '|proof') && now >= end + 30 * 60000 && now - end <= STALE) {
+        const { data: worth } = await db.rpc('event_points_of', { p_cat: ev.cat, p_points: ev.points });
+        const { data: att } = await db.from('attendance').select('email').eq('event_id', ev.id);
+        const { data: sentIn } = await db.from('attendance_claims').select('email').eq('event_id', ev.id);
+        const { data: offs } = await db.from('access_list').select('email');
+        const skip = new Set([...(att || []), ...(sentIn || []), ...(offs || [])].map((x) => x.email));
+        const base = Number(worth) > 0 ? real(await signedUp(ev)).filter((e) => !skip.has(e)) : [], due = end + 48 * HOUR;
+        const body = `Did you make it to ${ev.title}? Upload the screenshot you took by ${fmtDay(due)} at ${fmtTime(due)} to get your ${worth} points. It needs to show the event name and your name.`;
+        jobs.push({ ev, kind: 'proof', subject: `Send your screenshot from ${ev.title}`, emailTo: base.filter((e) => getsEmail(e, 'events')), pushTo: base.filter((e) => getsPush(e, 'events')),
+          html: (g) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 12px">${escHtml(body)}</p>`, { label: 'Upload my screenshot', url: link }, footer),
+          text: (g) => `${g}\n\n${body}\n\nUpload my screenshot: ${link}`,
+          push: { title: `Send your screenshot from ${ev.title}`, body: `Get your ${worth} points. Due ${fmtDay(due)} at ${fmtTime(due)}.`, url: link } });
       }
 
       if (cfg.survey && !already.has(ev.id + '|survey')) {
