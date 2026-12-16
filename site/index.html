@@ -1051,6 +1051,7 @@ async function load(){
   db.apps = (R.apps || []).map(a => ({ ...a, date: iso(new Date(a.created_at)) }));
   db.avail = {}; (R.avail || []).forEach(a => db.avail[a.email] = [...normSlots(a.slots)]);
   db.log = (R.log || []).map(l => ({ ts:l.ts, who:l.who, text:l.text }));
+  fresh = fresh.filter(x => x.until > Date.now()); fresh.forEach(x => x.apply());   // changes still being saved stay on screen (see quick)
   // Officers added by an admin: if their account has no name yet, use the name the admin entered.
   const mine = db.users.find(u => u.email === session), pname = ((db.profiles[session] || {}).name || '').trim();
   if (mine && !mine.first && !mine.last && pname.includes(' ')){
@@ -1070,8 +1071,28 @@ function errMsg(e){
 }
 // Run a change, reload everything, re-render. Errors show as a toast.
 async function act(fn, ok){
-  try { await fn(); await load(); if (typeof ok === 'function') ok = ok(); if (ok) toast(ok); render(); return true; }
+  try { await saveLine; await fn(); fresh = fresh.filter(x => x.until === Infinity); await load(); if (typeof ok === 'function') ok = ok(); if (ok) toast(ok); render(); return true; }
   catch(e){ toast(errMsg(e)); return false; }
+}
+// Shows a change right away and saves it behind the scenes, one save at a time, instead of reloading everything first (act).
+// apply = makes the change on this page (it can run again if a reload lands mid-save); save = writes it to the database.
+// If the save fails, everything reloads, so the page shows what's really saved.
+let fresh = [], saveLine = Promise.resolve();
+function quick(apply, save, ok, quiet){
+  const x = { apply, until: Infinity }; fresh.push(x); apply(); if (!quiet) setTimeout(redrawKeep, 0);
+  const job = saveLine.then(async () => {
+    try { await save(); x.until = Date.now() + 10000; if (ok) toast(ok); return true; }
+    catch (e){ fresh = fresh.filter(y => y !== x); toast('That didn’t save. ' + errMsg(e)); try { await load(); if (!quiet) redrawKeep(); } catch (_) {} return false; }
+  });
+  saveLine = job; return job;
+}
+// Redraws the page and puts the cursor and scroll back where they were.
+function redrawKeep(){
+  const a = document.activeElement, y = window.scrollY, app = document.getElementById('app'); let sel = '';
+  if (a && app.contains(a)) sel = a.id ? '#' + CSS.escape(a.id) : a.tagName.toLowerCase() + [...a.classList].map(c => '.' + CSS.escape(c)).join('') + Object.entries(a.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}="${CSS.escape(v)}"]`).join('');
+  const typed = sel && 'value' in a && a.type !== 'checkbox' && a.tagName !== 'SELECT' && a.tagName !== 'BUTTON' ? a.value : null;
+  render(); const n = sel && app.querySelector(sel); if (n){ if (typed != null && n.value !== typed && !n.matches('.ps-min, #guide-target')) n.value = typed; n.focus({ preventScroll: true }); if (n.type === 'number') n.select(); }
+  window.scrollTo(0, y);
 }
 async function logChange(text){ try { await sb.from('change_log').insert({ text }); } catch(e){} }
 
@@ -7649,15 +7670,13 @@ function panelSchedule(e, n){
 function guideOf(id){ return (db.guides || {})[id] || {}; }
 function guidePeople(id){ const p = guideOf(id).people; return Array.isArray(p) ? p : []; }
 const guideRow = (id, data) => ({ event_id: id, data, updated_by: session || '', updated_at: new Date().toISOString() });
-async function saveGuide(id, patch, msg){
-  const data = { ...guideOf(id), ...patch }; (db.guides || (db.guides = {}))[id] = data;
-  return act(async () => { must(await sb.from('event_guides').upsert(guideRow(id, data))); if ('people' in patch) await gpSyncSpeakers(id); }, msg);
+async function saveGuide(id, patch, msg, quiet){
+  const data = { ...guideOf(id), ...patch }, sp = 'people' in patch ? gpSpeakers(id, data.people) : null;
+  return quick(() => { (db.guides || (db.guides = {}))[id] = data; const e = evById(id); if (sp && e) e.speakers = sp; },
+    async () => { must(await sb.from('event_guides').upsert(guideRow(id, data))); if (sp) await gpSyncSpeakers(id, sp); }, msg, quiet);
 }
 // Saves without redrawing the page (for ticks inside a pop-up).
-async function saveGuideQuiet(id, patch){
-  const data = { ...guideOf(id), ...patch }; (db.guides || (db.guides = {}))[id] = data;
-  const r = await sb.from('event_guides').upsert(guideRow(id, data)); if (r && r.error) toast(errMsg(r.error));
-}
+const saveGuideQuiet = (id, patch) => saveGuide(id, patch, '', true);
 const GP_STATUS = { '': 'Not invited yet', invited: 'Invited', confirmed: 'Confirmed', declined: 'Declined' };
 const gpName = p => [p.first, p.last].filter(Boolean).join(' ');
 const gpAsks = panel => GM_ASKS.filter(a => !panel || a[0] !== 'slides');
@@ -8111,11 +8130,14 @@ function postPreviewModal(id){
 }
 // Confirmed guests show on the event page by themselves (123-guide-speakers.sql lets any officer do it, posted or not).
 // Before that update is run, a draft is still updated directly; a posted event keeps the button for a president.
-async function gpSyncSpeakers(id){
-  const e = evById(id); if (!e || !['guest_speaker', 'panel'].includes(e.cat)) return;
+async function gpSyncSpeakers(id, sp){
   const r = await sb.rpc('guide_sync_speakers', { p_event: id }); if (!r.error && r.data === 'ok') return;
-  const old = e.speakers || [], sp = guidePeople(id).filter(p => p.status === 'confirmed').map(p => { const nm = gpName(p), was = old.find(x => x.name === nm) || {}; return { ...was, name: nm, title: p.title || was.title || '', company: p.company || was.company || '', ...(p.field ? { field: p.field } : {}) }; });
-  if (JSON.stringify(sp) !== JSON.stringify(old)) await sb.from('events').update({ speakers: sp }).eq('id', id);
+  await sb.from('events').update({ speakers: sp }).eq('id', id);
+}
+// Who the event page lists: everyone confirmed, keeping the bios and photos it already has. null = this event doesn't follow the guide.
+function gpSpeakers(id, people){
+  const e = evById(id); if (!e || !['guest_speaker', 'panel'].includes(e.cat)) return null; const old = e.speakers || [];
+  return (people || []).filter(p => p.status === 'confirmed').map(p => { const nm = gpName(p), was = old.find(x => x.name === nm) || {}; return { ...was, name: nm, title: p.title || was.title || '', company: p.company || was.company || '', ...(p.field ? { field: p.field } : {}) }; });
 }
 // The event's own details, edited from the guide so nobody has to leave the checklist.
 function guideEditModal(id){
@@ -11316,7 +11338,7 @@ document.addEventListener('click', async ev => {
       const st = stepsFor(ev)[i]; if (!st) break;
       if (on && st[5] === 'flyer' && flyMissing(id).length){ toast('All five flyer versions are needed first: make them in the flyer maker, or upload them.'); break; }
       const l = db.tasks.filter(x => x.eventId === id && (st[6] || []).some(([title]) => title === x.title)), ids = l.filter(x => !!x.done !== on).map(x => x.id);
-      if (l.length){ if (ids.length) await act(async () => { must(await sb.from('tasks').update({ done: on }).in('id', ids)); await logChange((on ? 'Completed' : 'Reopened') + ' the step “' + st[2] + '” for ' + ev.title); }, on ? 'Step marked done' : 'Step reopened'); }
+      if (l.length){ if (ids.length) await quick(() => db.tasks.forEach(x => { if (ids.includes(x.id)) x.done = on; }), async () => { must(await sb.from('tasks').update({ done: on }).in('id', ids)); await logChange((on ? 'Completed' : 'Reopened') + ' the step “' + st[2] + '” for ' + ev.title); }, on ? 'Step marked done' : 'Step reopened'); }
       else { const done = { ...(guideOf(id).done || {}) }; const k = stepKey(stepsFor(ev), i); if (on) done[k] = todayIso(); else delete done[k]; await saveGuide(id, { done }, on ? 'Step marked done' : 'Step reopened'); }
       break; }
     case 'start-pick': startPickModal(); break;
@@ -11868,12 +11890,12 @@ document.addEventListener('change', async e => {
   }
   if (e.target.classList.contains('guide-task')){
     const x = db.tasks.find(n => n.id === e.target.dataset.id);
-    if (x) await act(async () => { must(await sb.from('tasks').update({ done: !x.done }).eq('id', x.id)); await logChange((x.done ? 'Reopened' : 'Completed') + ' task “' + x.title + '”'); });
+    if (x){ const on = !x.done; await quick(() => { const y = db.tasks.find(n => n.id === x.id); if (y) y.done = on; }, async () => { must(await sb.from('tasks').update({ done: on }).eq('id', x.id)); await logChange((on ? 'Completed' : 'Reopened') + ' task “' + x.title + '”'); }); }
   }
   if (e.target.classList.contains('gp-status') || e.target.classList.contains('gp-got')){
     const evId = e.target.dataset.ev, people = guidePeople(evId).map(p => ({ ...p })), p = people.find(x => x.id === e.target.dataset.pid);
-    if (p && e.target.classList.contains('gp-status')){ p.status = e.target.value; await gpSyncContact(p, evId); await saveGuide(evId, { people }, gpName(p) + ': ' + GP_STATUS[p.status].toLowerCase());
-      if (p.status === 'confirmed' && hasSpkPage(evById(evId))) try { await spkEnsure(evId, [p.id]); render(); } catch (_) {} }
+    if (p && e.target.classList.contains('gp-status')){ p.status = e.target.value; const saved = await saveGuide(evId, { people }, gpName(p) + ': ' + GP_STATUS[p.status].toLowerCase()); if (!saved) return; await gpSyncContact(p, evId);
+      if (p.status === 'confirmed' && hasSpkPage(evById(evId))) try { await spkEnsure(evId, [p.id]); redrawKeep(); } catch (_) {} }
     else if (p){ const k = e.target.dataset.k; p.got = e.target.checked ? [...new Set([...(p.got || []), k])] : (p.got || []).filter(x => x !== k); await saveGuide(evId, { people }); }
   }
   if (id === 'gp-contact' && e.target.value){ readPeople(); const c = (db.contacts || []).find(x => x.id === e.target.value); if (c) ui.gpEd.people.push(gpFromContact(c)); peopleModal(true); }
