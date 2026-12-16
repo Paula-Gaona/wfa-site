@@ -13,6 +13,8 @@
 //   * the Job openings email every Monday at 9 AM: up to 12 new job listings per person, matched to their year, career
 //     interests, and big-name/Utah choice; only listings never emailed before (see 98-job-openings-email.sql)
 //   * a start-of-semester reminder to update your profile, in January, May, and August (see 67-profile-reminders.sql)
+//   * leaderboard seasons (see 141-season-end-dates.sql): ends a season after its last day and tells the presidents who
+//     won; a last call for points a week before, and a notification the day before
 //   * survey reminders at the times an officer picked in the survey builder, to members who haven't answered, with the
 //     points they can earn (see 74-survey-reminders.sql)
 //   * (not an email) applies the automatic leaderboard point rules each run (see 56-point-rules.sql)
@@ -92,6 +94,27 @@ function surveyReminderCopy(sv: { title: string; closes_at: string | null; quest
     + (closes < Infinity ? ` It closes ${stamp(closes)}.` : '');
   const most = pts + bonus.reduce((n, r) => n + r.points, 0);
   return { body, most, subject: `Reminder: ${sv.title}${most ? ` (earn up to ${plural(most)})` : ''}` };
+}
+
+// The last call for leaderboard points, for one member: where they stand, what they can still earn, and the prizes.
+type SeasonMember = { email: string; points: number; place: number; profile: number };
+type SeasonWay = { text: string; points: number; exact?: boolean };
+const ordinal = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th'));
+function seasonCopy(m: SeasonMember, top: number, leaders: number, lastDay: string, ways: SeasonWay[], prize: string) {
+  const pts = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+  const stand = m.points <= 0 ? `You don't have any points yet this season, but there's still time to get on the board.`
+    : m.place === 1 ? (leaders > 1 ? `You're tied for first place with ${pts(m.points)}!` : `You're in first place with ${pts(m.points)}!`)
+    : `You're in ${ordinal(m.place)} place with ${pts(m.points)}, ${pts(top - m.points)} behind first.`;
+  const ends = `The season ends ${lastDay} at 11:59 PM.`;
+  const all = m.profile > 0 ? [...ways, { text: 'Confirm or update your profile in My account', points: m.profile }] : ways;
+  const shown = all.map((w) => `${w.text}: ${w.exact ? '' : 'up to '}${pts(w.points)}`);
+  const p = (x: string) => `<p style="margin:0 0 12px;white-space:pre-wrap">${escHtml(x)}</p>`;
+  return {
+    push: `${stand} ${ends}`,
+    html: p(`${stand} ${ends}`) + (shown.length ? `<p style="margin:0 0 4px"><strong>Ways to earn points before it ends</strong></p><ul style="margin:0 0 12px;padding-left:20px">${shown.map((x) => `<li>${escHtml(x)}</li>`).join('')}</ul>` : '')
+      + (prize ? `<p style="margin:0 0 4px"><strong>This season's prize</strong></p>` + p(prize) : ''),
+    text: `${stand} ${ends}` + (shown.length ? `\n\nWAYS TO EARN POINTS BEFORE IT ENDS` + shown.map((x) => `\n- ${x}`).join('') : '') + (prize ? `\n\nTHIS SEASON'S PRIZE\n${prize}` : ''),
+  };
 }
 
 // ---------- Email ----------
@@ -260,7 +283,7 @@ Deno.serve(async () => {
   try {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const site = (Deno.env.get('SITE_URL') || '').replace(/\/+$/, '');
-    const { data: st } = await db.from('settings').select('auto_email').eq('id', 1).single();
+    const { data: st } = await db.from('settings').select('auto_email, lb_prize').eq('id', 1).single();
     const cfg = st?.auto_email;
     // Scheduled emails from the email builder go out first, whether or not the automatic emails are on.
     let scheduled = 0;
@@ -634,6 +657,69 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
             await new Promise((res) => setTimeout(res, 600));
           }
           await db.from('profile_reminders').update({ sent }).eq('period', period);
+        }
+      }
+    }
+
+    // Leaderboard seasons (141-season-end-dates.sql). Ends a season once its last day is over, then tells the presidents
+    // who finished first. Each message is claimed in leaderboard_plan first so it only goes out once.
+    const { data: over } = await db.rpc('end_due_season');
+    if (over?.name) {
+      const { data: offs } = await db.from('officer_profiles').select('email, tier');
+      const { data: acc } = await db.from('access_list').select('email');
+      const isOfficer = new Set((acc || []).map((a) => a.email)), w: string[] = over.winners || [];
+      const result = !w.length ? 'Nobody earned points this season.'
+        : w.length === 1 ? `${w[0]} finished first with ${over.points} points.`
+        : `${w.length} members tied for first with ${over.points} points, so it goes to a raffle:\n${w.join('\n')}`;
+      await tell((offs || []).filter((o) => o.tier === 'president' && isOfficer.has(o.email)).map((o) => o.email), `${over.name} leaderboard: ${w.length === 1 ? `${w[0]} won` : w.length ? 'tie for first' : 'season over'}`,
+        `The ${over.name} leaderboard season is over. ${result}\n\nThe final standings are saved under Past seasons, and the new season has started.`, 'See the standings', `${site}/#leaderboard`, 'season-over');
+    }
+    // The last call (a week before) and the notification the day before, between 10 AM and 9 PM Mountain Time.
+    if (cfg?.season_reminders !== false) {
+      const today = isoDay(Date.now()), hour = mtParts(Date.now()).hour;
+      const { data: plan } = await db.from('leaderboard_plan').select('ends_on, name, last_call_at, last_day_at').is('ended_at', null).gte('ends_on', today).order('ends_on').limit(1);
+      const season = plan?.[0], left = season ? Math.round((Date.parse(season.ends_on) - Date.parse(today)) / DAY) : 99;
+      const field = left >= 2 && left <= 7 ? 'last_call_at' : left === 1 ? 'last_day_at' : '';
+      if (season && field && !season[field] && hour >= 10 && hour < 21) {
+        const { data: claimed } = await db.from('leaderboard_plan').update({ [field]: new Date().toISOString() }).eq('ends_on', season.ends_on).is(field, null).select('ends_on');
+        const { data: info } = claimed?.length ? await db.rpc('season_last_call', { p_ends: season.ends_on }) : { data: null };
+        if (info) {
+          const lastDay = fmtDay(mtMs(season.ends_on, '12:00')), link = `${site}/#leaderboard`, at = Date.now();
+          const standing = new Map<string, SeasonMember>((info.members || []).map((m: SeasonMember) => [m.email, m]));
+          const to = real([...standing.keys()]);
+          type SeasonEvent = { title: string; date: string; start: string; points: number };
+          const evs = (info.events || []) as SeasonEvent[];
+          const evWays = evs.slice(0, 8).map((e) => { const t = mtMs(e.date, e.start); return { text: `${e.title} (${fmtDay(t)} at ${fmtTime(t)})`, points: e.points, exact: true }; });
+          // Open surveys each member hasn't answered, with the points they'd get.
+          const { data: svs } = field === 'last_call_at' ? await db.from('surveys').select('id, title, closes_at, created_by, questions').eq('status', 'open') : { data: [] };
+          const svOpen: { sv: { title: string; closes_at: string | null; questions: SurveyQ[] }; done: Set<string>; rules: { points: number; deadline: string }[] }[] = [];
+          for (const sv of svs || []) {
+            if (testSet.has(sv.created_by) || (sv.closes_at && Date.parse(sv.closes_at) <= at)) continue;
+            const { data: answered } = await db.from('survey_responses').select('email').eq('survey_id', sv.id);
+            const { data: rules } = await db.from('point_rules').select('points, deadline').eq('kind', 'form').eq('survey_id', sv.id);
+            svOpen.push({ sv, done: new Set((answered || []).map((r: { email: string }) => r.email)), rules: rules || [] });
+          }
+          const copy = (e: string) => {
+            const year = String((byEmail.get(e) || {}).year || '');
+            const svWays = svOpen.filter((x) => !x.done.has(e)).map((x) => ({ text: `Answer the survey "${x.sv.title}"`, points: surveyReminderCopy(x.sv, x.rules, year, true, at).most })).filter((x) => x.points > 0);
+            return seasonCopy(standing.get(e)!, info.top, info.leaders, lastDay, [...evWays, ...svWays], String(st?.lb_prize || '').trim());
+          };
+          // Notifications, grouped by what they say (the same points and place). The day before is a notification only.
+          const reached = new Set<string>(), groups = new Map<string, string[]>();
+          for (const e of to.filter((x) => pushOn && hasDevice.has(x))) { const b = copy(e).push; groups.set(b, [...(groups.get(b) || []), e]); }
+          const title = field === 'last_call_at' ? 'Last call for leaderboard points' : 'One day left to earn points';
+          for (const [b, list] of groups) (await sendPush(db, list, title, b, link, `season-${season.ends_on}`)).forEach((e) => reached.add(e));
+          if (field === 'last_call_at') {
+            const viaEmail = to.filter((e) => !reached.has(e) && (byEmail.get(e) || {}).email_opt_in !== false);
+            const subject = `Last call for points: the ${season.name} leaderboard ends ${lastDay}`;
+            const footer = `You're getting this because you're a Wolverine Finance Association member. To stop these emails, turn off club emails in My account: <a href="${site}/#account" style="color:#1f4d2e">${site}/#account</a>`;
+            for (let i = 0; i < viaEmail.length; i += 100) {
+              await resendBatch(viaEmail.slice(i, i + 100).map((e) => { const c = copy(e); return { to: [e], subject,
+                html: htmlEmail(`<p style="margin:0 0 12px">${escHtml(hi(e))}</p>${c.html}`, { label: 'See the leaderboard', url: link }, footer),
+                text: `${hi(e)}\n\n${c.text}\n\nSee the leaderboard: ${link}` }; }));
+              await new Promise((res) => setTimeout(res, 600));
+            }
+          }
         }
       }
     }

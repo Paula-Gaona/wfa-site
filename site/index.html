@@ -874,6 +874,7 @@ async function load(){
     svCounts: sb.rpc('survey_counts'),
     svRemLog: off && sb.from('survey_reminder_log').select('*'),
     lbHistory: signed && sb.rpc('leaderboard_history'),
+    lbPlan: signed && sb.from('leaderboard_plan').select('*').is('ended_at', null).order('ends_on'),   // seasons with a set last day (141-season-end-dates.sql)
     awards: myRole === 'admin' && sb.from('point_awards').select('*').is('rule_id', null).order('created_at', { ascending: false }).limit(200),
     pointRules: sb.from('point_rules').select('*').order('created_at', { ascending: false }),
     savedJobs: signed && sb.from('saved_jobs').select('job_id'),   // each account's own saved openings (131-saved-jobs.sql)
@@ -954,6 +955,7 @@ async function load(){
   db.requests = Object.fromEntries((R.requests || []).map(r => [r.event_id, r]));
   db.guestReqs = [];   // external guest approvals were retired (61-department-scheduling.sql); the guest form is a download now
   db.lbHistory = Array.isArray(R.lbHistory) ? R.lbHistory : [];
+  db.lbPlan = Array.isArray(R.lbPlan) ? R.lbPlan : [];
   db.awards = R.awards || [];
   db.pointRules = Array.isArray(R.pointRules) ? R.pointRules : [];
   // Who has earned each automatic point rule (officers; 88-rule-earners.sql), for the newsletter's bonus points.
@@ -3672,23 +3674,34 @@ function svCsv(sv){
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
+// The season being played now, once an admin has set its last day (it ends by itself that night; 141-season-end-dates.sql).
+const lbNow = () => (db.lbPlan || [])[0] || null;
+const lbNowName = () => (lbNow() || {}).name || db.settings.semester;
+const lbDay = d => parseDay(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+// The usual name for a season that ends that day.
+const lbNameFor = d => d ? (+d.slice(5, 7) >= 8 ? 'Fall ' : 'Spring ') + d.slice(0, 4) : '';
+function lbEndsLine(){
+  const p = lbNow(); if (!p) return '';
+  const n = Math.round((Date.parse(p.ends_on) - Date.parse(todayIso())) / 864e5);
+  return n < 0 ? '' : ` It ends <strong>${lbDay(p.ends_on)}</strong> at 11:59 PM${n === 0 ? ' (today!)' : n === 1 ? ' (tomorrow)' : ` (${n} days left)`}.`;
+}
 function viewLeaderboard(){
   if (!can('member')) return gate('member');
   const lb = leaderboard();
   return `<div class="view">
-    <section class="page-head"><div class="eyebrow">${esc(db.settings.semester)} · members only</div><h1 class="page">Leaderboard</h1>
+    <section class="page-head"><div class="eyebrow">${esc(lbNowName())} · members only</div><h1 class="page">Leaderboard</h1>
       <p class="muted">Points come from checking in at events with the code shown on screen, plus ${SURVEY_POINTS} for each event survey you fill out and any points admins award (for volunteering, for example). RSVPs alone don't count. Officers and admins aren't ranked. Want to stay off the board by name? Choose “Anonymous” in <a href="#account">My account</a>.</p></section>
     ${lbPrizeBox()}
     ${bonusRulesBox()}
     <div class="tiles">${Object.entries(PTS).filter(([,v]) => v).map(([k,v]) => `<div class="tile"><span class="v">${v}</span><span class="l">${catName(k)}</span></div>`).join('')}</div>
-    ${db.settings.lbSince ? `<p class="hint" style="margin:0">This season started ${fmtDay(iso(new Date(db.settings.lbSince)))}. Past seasons are below.</p>` : ''}
+    ${db.settings.lbSince ? `<p class="hint" style="margin:0">This season started ${fmtDay(iso(new Date(db.settings.lbSince)))}.${lbEndsLine()} Past seasons are below.</p>` : ''}
     <div class="table-wrap"><table><thead><tr><th class="num">Rank</th><th>Member</th><th>Major</th><th class="num">Events</th><th class="num">Points</th></tr></thead><tbody>
       ${lb.map((x,i) => `<tr class="${x.u.email===session?'me':''}"><td class="num"><span class="rank">${tiedRank(lb, i, y => y.pts)}</span></td><td>${x.anon && x.u.email !== session && !can('officer') ? 'Anonymous Member' : memberLink(x.u.email, x.u.first + ' ' + x.u.last)}${x.u.email===session ? ' (you' + (x.anon ? ', shown to others as Anonymous Member' : '') + ')' : x.anon && can('officer') ? ' <span class="tag">Anonymous to members</span>' : ''}</td><td>${x.anon && x.u.email !== session && !can('officer') ? '' : esc(x.u.major)}</td><td class="num">${x.n}</td><td class="num">${x.pts}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No members yet.</td></tr>'}
     </tbody></table></div>
     ${lbHistorySection()}
   </div>`;
 }
-// Past seasons, saved each time an admin resets the leaderboard.
+// Past seasons, saved each time one ends (on its last day, or when an admin ends it early).
 function lbHistorySection(){
   const seasons = db.lbHistory || []; if (!seasons.length) return '';
   const s = seasons.find(x => x.id === ui.lbSeason) || seasons[0];
@@ -3781,18 +3794,32 @@ function adminPointsBody(){
 function adminSeasonsBody(){
   const step = ui.lbStep || 0, seasons = db.lbHistory || [];
   const labels = ['Reset the leaderboard', 'Are you sure? Click again', 'Last chance: click to reset now'];
+  const plan = db.lbPlan || [];
   return `<div class="stack" style="gap:24px">
+    <section class="stack" style="gap:10px">
+      <div class="section-head"><h3>Season dates</h3><span class="muted">${plan.length}</span></div>
+      <p class="muted" style="margin:0;max-width:72ch">Each season ends by itself at 11:59 PM on its last day: the standings are saved, and the next season starts. Members get a last call for points a week before and a notification the day before, and the presidents hear who won. Confirm volunteers, award points, and mark competition placements by then, or they’ll count toward the next season.</p>
+      ${plan.map((p, i) => `<div class="list-row"><div><div class="ev-title">${esc(p.name)}${i ? '' : ' <span class="tag">Now</span>'}</div><div class="ev-sub">Ends ${lbDay(p.ends_on)}${p.last_call_at ? ' · last call sent ' + fmtStamp(p.last_call_at) : ''}</div></div>
+        ${delBtn('lbplan-' + p.ends_on, 'Remove', 'lb-plan-del', p.ends_on)}</div>`).join('') || '<div class="empty">No last day set, so this season keeps going until you end it below.</div>'}
+      <form class="row" id="f-lb-plan" style="gap:10px;align-items:end" novalidate>
+        <label>Last day<input type="date" id="lbp-date" min="${todayIso()}"></label>
+        <label style="min-width:min(14rem,100%)">Season name<input id="lbp-name" maxlength="80" placeholder="e.g. Fall 2027"></label>
+        <button class="btn ghost" type="submit">Add season</button>
+      </form>
+      <div class="err" id="lbp-err"></div>
+      <span class="hint">To change a date, remove the season and add it again.</span>
+    </section>
     <section class="stack" style="gap:10px">
       <div class="section-head"><h3>Saved seasons</h3><span class="muted">${seasons.length}</span></div>
       ${seasons.map(s => `<div class="list-row"><div><div class="ev-title">${esc(s.name)}</div><div class="ev-sub">${s.started_at ? fmtDay(iso(new Date(s.started_at))) + ' – ' : 'Through '}${fmtDay(iso(new Date(s.ended_at)))} · ${s.standings.length} member${s.standings.length === 1 ? '' : 's'} with points</div></div>
         ${delBtn('lbdel-' + s.id, 'Delete', 'lb-season-del', s.id)}</div>`).join('') || '<div class="empty">No past seasons yet. Members see them on the Leaderboard page once there are some.</div>'}
     </section>
     <details class="panel" ${step ? 'open' : ''}>
-      <summary style="cursor:pointer;font-weight:700">Start a new season (reset the leaderboard)</summary>
+      <summary style="cursor:pointer;font-weight:700">End this season early (reset the leaderboard)</summary>
       <div class="stack" style="gap:10px;margin-top:12px">
         <p class="muted" style="margin:0">Saves everyone’s current points as a past season, then starts everyone back at 0. Check-ins from now on count toward the new season. This can’t be undone, though the saved season stays viewable.</p>
         <div class="row" style="gap:10px;align-items:end">
-          <label style="min-width:min(16rem,100%)">Name for the season that’s ending<input id="lb-name" value="${esc(ui.lbName ?? db.settings.semester)}" placeholder="e.g. Fall 2026"></label>
+          <label style="min-width:min(16rem,100%)">Name for the season that’s ending<input id="lb-name" value="${esc(ui.lbName ?? lbNowName())}" placeholder="e.g. Fall 2026"></label>
           <button class="btn ${step ? 'danger armed' : 'ghost'}" data-act="lb-reset">${labels[step]}</button>
           ${step ? '<button class="btn ghost small" data-act="lb-reset-cancel">Cancel</button>' : ''}
         </div>
@@ -3867,6 +3894,7 @@ function adminAutoBody(){
       <div class="stack" style="gap:6px"><strong>Messages</strong>
         <label class="check"><input type="checkbox" id="au-chat" ${c.chat_alerts !== false ? 'checked' : ''}> Email people when their messages sit unread for an hour (one summary; works even when the emails above are off)</label>
         <label class="check"><input type="checkbox" id="au-profile" ${c.profile_reminders !== false ? 'checked' : ''}> Remind members to update their profile each semester (Jan 8 and Aug 8 at 10 AM: year, majors, career interests, job preferences, and resume, each worth points; works even when the emails above are off)</label>
+        <label class="check"><input type="checkbox" id="au-season" ${c.season_reminders !== false ? 'checked' : ''}> Remind members before a leaderboard season ends (a last call for points 7 days before at 10 AM, and a phone or computer notification the day before; works even when the emails above are off)</label>
         <label class="check"><input type="checkbox" id="au-jobs" ${c.jobs_weekly !== false ? 'checked' : ''}> Send the Job openings email every Monday at 9 AM (up to 12 new listings per person, only ones never emailed before; skipped when there’s nothing new; works even when the emails above are off)</label>
         ${(db.jobDigests || []).length ? `<span class="hint">Last Job openings email: ${(d => `${fmtStamp(d.sent_at)} · ${d.status === 'sent' ? `${d.jobs} listings to ${d.recipients} ${d.recipients === 1 ? 'person' : 'people'}` : d.status === 'skipped' ? 'not sent: ' + esc(d.detail) : d.status === 'failed' ? 'failed: ' + esc(d.detail) : 'sending'}`)(db.jobDigests[0])}</span>` : ''}</div>
       <label style="max-width:24rem">Daily limit for automatic emails<input id="au-cap" type="number" min="1" max="5000" value="${esc(Math.max(c.daily_cap ?? 500, 500))}">
@@ -11088,6 +11116,8 @@ document.addEventListener('click', async ev => {
       }, '“' + name + '” saved. The leaderboard starts fresh now.');
       if (ok){ ui.lbName = null; ui.lbSeason = null; render(); }
       break; }
+    case 'lb-plan-del': { const p = (db.lbPlan || []).find(x => x.ends_on === id); if (!p) break;
+      await act(async () => { must(await sb.from('leaderboard_plan').delete().eq('ends_on', id)); await logChange(`Removed the ${p.name} leaderboard season’s last day (${lbDay(id)})`); }, 'Season date removed'); break; }
     case 'lb-reset-cancel': ui.lbStep = 0; render(); break;
     case 'survey-ev': ui.surveyEv = id; render(); break;
     case 'survey-csv': surveyCsv(id); break;
@@ -12732,7 +12762,7 @@ async function handleSubmit(f, v, err){
     const cap = parseInt(v('au-cap')) || 500;
     if (cap < 1 || cap > 5000) return err('au-err', 'Set a daily limit from 1 to 5,000.');
     const cfg = { enabled: document.getElementById('au-enabled').checked, survey: document.getElementById('au-survey').checked, daily_cap: cap,
-      case_teams_only: v('au-case') !== 'same', chat_alerts: document.getElementById('au-chat').checked, profile_reminders: document.getElementById('au-profile').checked, jobs_weekly: document.getElementById('au-jobs').checked, push: document.getElementById('au-push').checked,
+      case_teams_only: v('au-case') !== 'same', chat_alerts: document.getElementById('au-chat').checked, profile_reminders: document.getElementById('au-profile').checked, season_reminders: document.getElementById('au-season').checked, jobs_weekly: document.getElementById('au-jobs').checked, push: document.getElementById('au-push').checked,
       reminders: AUTO_REMINDERS.map(([k]) => ({ key: k, on: f.querySelector(`.au-on[data-k="${k}"]`).checked, to: f.querySelector(`.au-to[data-k="${k}"]`).value,
         ...(k === 'same' ? { at: f.querySelector('.au-at').value } : {}) })) };
     const r = await sb.from('settings').update({ auto_email: cfg }).eq('id', 1);
@@ -13160,6 +13190,19 @@ async function handleSubmit(f, v, err){
     if (!r.title) return err('rs-err', 'Give the resource a name.');
     if (!/^https?:\/\/\S+\.\S+/i.test(r.url)) return err('rs-err', 'Enter the full link, starting with https://');
     await doOrPropose('resource', 'add', '', { row: r }, 'Add resource “' + r.title + '”', 'Resource added');
+  }
+
+  if (f.id === 'f-lb-plan'){
+    const day = v('lbp-date'), name = v('lbp-name').trim() || lbNameFor(day);
+    if (!day) return err('lbp-err', 'Pick the season’s last day.');
+    if (day < todayIso()) return err('lbp-err', 'The last day can’t be in the past.');
+    if ((db.lbPlan || []).some(p => p.ends_on === day)) return err('lbp-err', 'Another season already ends that day.');
+    if ((db.lbPlan || []).some(p => p.name.toLowerCase() === name.toLowerCase())) return err('lbp-err', `${name} already has a last day. Remove it first to change the date.`);
+    const r = await sb.from('leaderboard_plan').insert({ ends_on: day, name });
+    if (r.error) return err('lbp-err', /leaderboard_plan/.test(r.error.message || '') && /exist|schema/.test(r.error.message || '') ? 'This isn’t set up yet. Run 141-season-end-dates.sql in Supabase.' : errMsg(r.error));
+    await logChange(`Set the ${name} leaderboard season to end ${lbDay(day)}`);
+    await load(); render(); toast(`${name} ends ${lbDay(day)}`);
+    return;
   }
 
   if (f.id === 'f-semester'){
