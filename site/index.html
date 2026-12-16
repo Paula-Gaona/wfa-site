@@ -6472,6 +6472,12 @@ const BIG_CATS = ['case_competition', 'excursion', 'guest_speaker', 'panel', 'ca
 const needsSignoff = cat => BIG_CATS.includes(cat);
 // Who's copied on emails to an event's guests: the President of Operations, whoever that is now, unless a president is sending it.
 const guestMailCc = () => { const l = presidentsList(); return l.includes(session) ? [] : l.filter(e => db.profiles[e].branch === 'operations'); };
+// A new message in Outlook on the web. Its usual compose link ignores a CC, so with one this uses the link Outlook opens
+// for "mailto:" addresses, which keeps it (checked in UVU Outlook, December 2026).
+function outlookTo(to, cc, subject){
+  const base = 'https://outlook.office.com/mail/deeplink/compose?', addr = x => encodeURIComponent(x).replace(/%40/g, '@');
+  return cc.length ? base + 'mailtouri=' + encodeURIComponent(`mailto:${addr(to)}?cc=${cc.map(addr).join(',')}&subject=${encodeURIComponent(subject)}`) : base + 'to=' + encodeURIComponent(to) + '&subject=' + encodeURIComponent(subject);
+}
 const presidentsList = () => Object.keys(db.profiles || {}).filter(e => db.profiles[e].tier === 'president' && roleOf(e) !== 'member');
 const isPresident = () => isStaff() && presidentsList().includes(session);
 // A branch's president and vice president review its officers' drafts (every president if the branch has neither).
@@ -11386,7 +11392,7 @@ document.addEventListener('click', async ev => {
       if (t.dataset.act === 'gp-preview'){ pk.prev = p.id; gpPreviewDraw(); document.getElementById('gp-preview').scrollIntoView({ block: 'nearest' }); break; }
       let ok = true;
       try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([mdToHtml(md)], { type: 'text/html' }), 'text/plain': new Blob([mdToPlain(md)], { type: 'text/plain' }) })]); } catch(_){ ok = false; }
-      if (t.dataset.act === 'gp-outlook') window.open('https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(p.email) + (guestMailCc().length ? '&cc=' + encodeURIComponent(guestMailCc().join(';')) : '') + '&subject=' + encodeURIComponent(subject), '_blank', 'noopener');
+      if (t.dataset.act === 'gp-outlook') window.open(outlookTo(p.email, guestMailCc(), subject), '_blank', 'noopener');
       toast(ok ? (t.dataset.act === 'gp-outlook' ? 'Message copied. Paste it into the new email with Ctrl+V' : 'Message for ' + (p.first || gpName(p)) + ' copied') : 'Couldn’t copy it. Use Preview and copy the text from there.'); break; }
     case 'gp-edit': { const e = evById(id); if (!e) break; let people = guidePeople(id).map(p => ({ ...p })), filled = false;
       if (!people.length){   // start from whoever is already on the event
