@@ -848,7 +848,7 @@ let roleCache = null; const loadHeavy = { at: 0, who: null, data: {} };
 const LOAD_LATER = new Set(['archive', 'jobs', 'firms', 'programs', 'svRemLog', 'lbHistory', 'lbPlan', 'awards', 'savedJobs', 'ruleAwards', 'ruleEarners', 'emailStats', 'emailDrafts',
   'pending', 'questions', 'fairReg', 'fairFirms', 'fairShown', 'contacts', 'pevents', 'resources', 'timeline', 'mres', 'surveyResults', 'surveyPending', 'guests', 'guestRsvps', 'evQuestions',
   'eventRoles', 'eventGuides', 'spkPages', 'volLog', 'headcount', 'visits', 'leads', 'sections', 'vtpl', 'linkClicks', 'rolePresets', 'caseBoard', 'ruleChats', 'autoLog', 'jobDigests', 'caseNotes',
-  'memberPts', 'codes', 'tasks', 'schedulers', 'requests', 'guestReqs', 'log', 'avail']);
+  'memberPts', 'codes', 'tasks', 'schedulers', 'requests', 'guestReqs', 'log', 'avail', 'carpool']);
 const EARLY_PAGES = new Set(['home', 'calendar', 'officers', 'about']);
 let loadNo = 0, partLoaded = false;   // partLoaded: the main pages are up and the rest is still coming
 // The sign-in check has no time limit of its own, so a stalled one would leave the site on its loading screen for good.
@@ -954,6 +954,7 @@ async function load(early){
     rolePresets: off && sb.from('role_presets').select('roles').eq('id', 1).maybeSingle(),
     caseBoard: signed && sb.rpc('case_board'),
     chats: signed && sb.rpc('my_chats'),
+    carpool: signed && sb.rpc('my_carpools'),   // rides for upcoming events you RSVP'd to (145-carpool.sql)
     ruleChats: myRole === 'admin' && sb.rpc('rule_chats'),
     autoLog: myRole === 'admin' && sb.from('auto_email_log').select('*').order('sent_at', { ascending: false }).limit(60),
     jobDigests: myRole === 'admin' && sb.from('job_digest_log').select('*').order('sent_at', { ascending: false }).limit(10),
@@ -1026,7 +1027,8 @@ async function putData(R){
   const codes = {}; (R.codes || []).forEach(c => codes[c.event_id] = c.code);
   const joins = {}; (Array.isArray(R.joinLinks) ? R.joinLinks : []).forEach(x => joins[x.event_id] = x.url);
   db.events = (R.events || []).map(e => ({ id:e.id, title:e.title, cat:e.cat, date:e.date, start:(e.start_time || '').slice(0,5), end:(e.end_time || '').slice(0,5), loc:e.loc, cap:e.cap || 0, desc:e.descr || '', code:codes[e.id] || null, draft:!!e.draft, planNotes:e.plan_notes || '',
-    teamMin:e.team_min || 2, teamMax:e.team_max || 4, teamLimit:e.team_limit || null, teamMode:e.team_mode || 'fcfs', regDeadline:e.reg_deadline || null, who:e.meeting_who || {}, membersOnly:!!e.members_only, qaEnabled:!!e.qa_enabled, points:e.points ?? null, showRsvps:e.show_rsvps !== false, checkinOpenedAt:e.checkin_opened_at || null, regMode:e.reg_mode || 'rsvp', regUrl:e.reg_url || '', host:e.host || '', dress:DRESS[e.dress_code] ? e.dress_code : '', dressNote:e.dress_note || '', inStats:e.in_stats !== false, speakers:Array.isArray(e.speakers) ? e.speakers : [], guestOpens:e.guest_rsvp_opens || null, rsvpOpens:e.rsvp_opens || null, rsvpCloses:e.rsvp_closes || null, guestDelay:e.guest_rsvp_delay ?? null, publishedAt:e.published_at || null, comingSoon:!!e.coming_soon, soonDesc:e.soon_desc || '', virtual:!!e.is_virtual, joinUrl:joins[e.id] || '' }));
+    teamMin:e.team_min || 2, teamMax:e.team_max || 4, teamLimit:e.team_limit || null, teamMode:e.team_mode || 'fcfs', regDeadline:e.reg_deadline || null, who:e.meeting_who || {}, membersOnly:!!e.members_only, qaEnabled:!!e.qa_enabled, points:e.points ?? null, showRsvps:e.show_rsvps !== false, checkinOpenedAt:e.checkin_opened_at || null, regMode:e.reg_mode || 'rsvp', regUrl:e.reg_url || '', host:e.host || '', dress:DRESS[e.dress_code] ? e.dress_code : '', dressNote:e.dress_note || '', inStats:e.in_stats !== false, speakers:Array.isArray(e.speakers) ? e.speakers : [], guestOpens:e.guest_rsvp_opens || null, rsvpOpens:e.rsvp_opens || null, rsvpCloses:e.rsvp_closes || null, guestDelay:e.guest_rsvp_delay ?? null, publishedAt:e.published_at || null, comingSoon:!!e.coming_soon, soonDesc:e.soon_desc || '', virtual:!!e.is_virtual, joinUrl:joins[e.id] || '', travel:e.travel || '', travelNote:e.travel_note || '' }));
+  db.carpoolReady = (R.events || []).some(e => 'travel' in e); db.carpool = Array.isArray(R.carpool) ? R.carpool : null;
   db.stats = {}; (R.stats || []).forEach(x => db.stats[x.event_id] = x);
   const group = rows => { const o = {}; (rows || []).forEach(x => (o[x.event_id] = o[x.event_id] || []).push(x.email)); return o; };
   db.rsvps = group(R.rsvps); db.attendance = group(R.att);
@@ -8659,6 +8661,10 @@ function viewOfficer(){
         <label id="ev-join-wrap" ${e?.virtual ? '' : 'hidden'}>Link to join <span class="hint">(you can add it later)</span><input id="ev-join" type="url" placeholder="https://…" value="${esc(e?.joinUrl || '')}"><span class="hint">Everyone who signs up is emailed this within about 10 minutes, even if they turned off club emails. If you change it, they’re sent the new one. Only they and officers can see it.</span></label>
         <label class="ev-final" id="ev-loc-wrap" ${e?.virtual ? 'hidden' : ''}>Location<input id="ev-loc" required value="${esc(e?.virtual ? '' : rqFinalizing(e?.id) && e?.loc === 'TBD' ? '' : e?.loc)}" placeholder="Building and room">
           <span class="hint">Need a room? <a href="https://www.uvu.edu/woodbury/current-students.html" target="_blank" rel="noopener">Reserve one through Woodbury ↗</a></span></label>
+        ${db.carpoolReady ? `<div class="stack" id="ev-travel-wrap" style="gap:6px" ${e?.virtual || (e?.cat || ui.evNewCat || Object.keys(CATS)[0]) === 'officer_meeting' ? 'hidden' : ''}>
+          <label>How are people getting there?<select id="ev-travel" onchange="document.getElementById('ev-travel-note-wrap').hidden = !this.value">${[['', 'Don’t say (like events on campus)'], ['provided', 'Transportation is provided'], ['carpool', 'Carpool: people offer and ask for rides']].map(([k, l]) => `<option value="${k}" ${(e?.travel || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="hint">Carpool adds a section to the event page where people who RSVP’d can offer rides and ask for seats.</span></label>
+          <label id="ev-travel-note-wrap" ${e?.travel ? '' : 'hidden'}>Travel details <span class="hint">(optional)</span><input id="ev-travel-note" maxlength="300" placeholder="Like: The bus leaves from the Keller Building at 1:00 PM, or: Park in the visitor garage" value="${esc(e?.travelNote || '')}"></label>
+        </div>` : ''}
         <div class="stack" id="ev-host-wrap" style="gap:6px" ${(e?.cat || ui.evNewCat || Object.keys(CATS)[0]) === 'officer_meeting' ? 'hidden' : ''}>
           <label class="check"><input type="checkbox" id="ev-host-on" ${e?.host ? 'checked' : ''} onchange="document.getElementById('ev-host-name-wrap').hidden = !this.checked"> Hosted by another organization <span class="hint">We’re advertising someone else’s event: no WFA check-in, points, or statistics. If it’s virtual, members can still get points by sending a screenshot of themselves attending.</span></label>
           <label id="ev-host-name-wrap" ${e?.host ? '' : 'hidden'}>Host<input id="ev-host" maxlength="120" placeholder="Like UVU Real Estate Club" value="${esc(e?.host || '')}"><span class="hint">Shows as “Hosted by …” on the event.</span></label>
@@ -9320,6 +9326,7 @@ function eventInner(id, page){
     ${fairEventNote(e)}
     ${isCase(e) && !e.draft ? caseSection(e) : ''}
     ${joinBox(e)}
+    ${carpoolBox(e)}
     ${checkin}
     ${rsvpTimesNote(e)}
     ${!session && !isCase(e) && takesRsvps(e) && !hasStarted(e) && !e.draft ? (e.membersOnly ? (uvidRsvpDone(e.id) ? uvidRsvpNote(e.id) : uvidRsvp(e) + membersOnlyNote(e, 'RSVP')) : guestRsvpBox(e)) : ''}
@@ -9640,6 +9647,108 @@ function joinBox(e){
   if (who) return '<div class="notice"><span><strong>This event is virtual.</strong> The link isn’t ready yet. We’ll email it to you, and it’ll show here.</span></div>';
   return hasStarted(e) ? '' : `<div class="notice"><span><strong>This event is virtual.</strong> ${isCase(e) ? 'Register' : 'RSVP'} and we’ll email you the link to join.</span></div>`;
 }
+// ---- Carpool (145-carpool.sql): people who RSVP'd offer rides, and drivers accept or decline each person who asks.
+// The meeting spot, the car, and its picture only come back from the database for the driver and accepted riders.
+const CP_GAP = 15;   // riders meet at least this many minutes before the car leaves
+const cpMin = x => { const [h, m] = String(x || '').split(':').map(Number); return h * 60 + m; };
+const cpHm = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+const cpRides = id => ((db.carpool || []).find(c => c.event_id === id) || {});
+const cpMyRide = id => (cpRides(id).rides || []).find(r => r.mine);
+const CP_WHY = { signin: 'Sign in first.', missing: 'This event isn’t set up for carpooling.', norsvp: 'RSVP to the event first.', started: 'This event already started.', gone: 'That’s no longer available.',
+  fields: 'Fill in the area, meeting spot, car, and times.', seats: 'Enter 1 to 7 open seats.', meet: 'Riders need to meet at least 15 minutes before you leave.', nophoto: 'Add a picture of your car.',
+  taken: 'You already accepted more riders than that. Take someone off first.', riding: 'You already have a seat in someone’s car. Give it up first.', driving: 'You’re already driving to this event.',
+  full: 'That car is full.', declined: 'That car isn’t available. Try another driver.' };
+// Google Maps directions that are already set to arrive 15 minutes before the event starts, so Maps shows when to leave.
+// Google doesn't document the time part. If it ever stops working, the link still opens the directions.
+function cpMapsUrl(from, e){
+  const [y, mo, d] = e.date.split('-').map(Number), at = Math.max(0, cpMin(e.start) - 15);
+  return `https://www.google.com/maps/dir/${encodeURIComponent(from)}/${encodeURIComponent(e.loc)}/data=!4m6!4m5!2m3!6e1!7e2!8j${Date.UTC(y, mo - 1, d, Math.floor(at / 60), at % 60) / 1000}!3e0`;
+}
+function cpForm(e, r){
+  const leave = r ? r.leave_at : '', meet = r ? r.meet_at : '';
+  return `<form class="stack panel" id="f-cp-offer" data-id="${e.id}" novalidate style="gap:12px"><h4 style="margin:0">${r ? 'Change your ride' : 'Offer a ride'}</h4>
+    <label>General area you’re leaving from<input id="cp-area" maxlength="80" placeholder="Like: UVU campus, or Lehi" value="${esc(r ? r.area : '')}"><span class="hint">Everyone who RSVP’d can see this.</span></label>
+    <label>Exact meeting spot<input id="cp-place" maxlength="200" placeholder="Like: Keller Building, 800 W University Pkwy, Orem" value="${esc(r ? r.place : '')}"><span class="hint">Only riders you accept can see this. Use an address or place name so Google Maps can find it.</span></label>
+    <div class="stack" style="gap:4px"><div><button type="button" class="btn ghost small" data-act="cp-maps" data-id="${e.id}">Check the drive on Google Maps ↗</button></div>
+      <span class="hint">It’s set to get you there 15 minutes before the event starts. Find “Leave around” and enter that time below, or an earlier one.</span></div>
+    <div class="grid2"><label>Leaving at<input id="cp-leave" type="time" value="${esc(leave)}"><span class="hint">The longest you’ll wait.</span></label>
+      <label>Meet at<input id="cp-meet" type="time" value="${esc(meet)}" data-gap="${leave && meet ? cpMin(leave) - cpMin(meet) : CP_GAP}"><span class="hint" id="cp-meet-hint">When riders should be there. At least 15 minutes before you leave.</span></label></div>
+    <div class="notice" id="cp-late" ${leave && cpMin(leave) >= cpMin(e.start) ? '' : 'hidden'}>That’s after the event starts at ${fmtTime(e.start)}.</div>
+    <label>Open seats <span class="hint">Not counting yours</span><input id="cp-seats" type="number" min="1" max="7" value="${r ? r.seats : ''}" style="max-width:8rem"></label>
+    <div class="stack" style="gap:6px"><label class="check"><input type="checkbox" id="cp-back" ${!r || r.round_trip ? 'checked' : ''} onchange="document.getElementById('cp-back-wrap').hidden = !this.checked"> I’m driving people back too</label>
+      <label id="cp-back-wrap" ${!r || r.round_trip ? '' : 'hidden'}>Heading back around <span class="hint">(optional)</span><input id="cp-back-at" type="time" value="${esc(r ? r.back_at || '' : e.end)}" style="max-width:12rem"></label></div>
+    <label>Color, make, and model<input id="cp-car" maxlength="80" placeholder="Like: Blue Honda Civic" value="${esc(r ? r.car : '')}"></label>
+    <label>${r ? 'Replace the picture of your car' : 'Picture of your car'} ${r ? '<span class="hint">(optional)</span>' : ''}<input id="cp-photo" type="file" accept="image/*"><span class="hint">Only riders you accept can see your car and its picture. It’s deleted two weeks after the event.</span></label>
+    <label>Note <span class="hint">(optional)</span><input id="cp-note" maxlength="300" placeholder="Like: Room for backpacks, but not much else" value="${esc(r ? r.note : '')}"><span class="hint">Everyone who RSVP’d can see this.</span></label>
+    <div class="err" id="cp-err"></div>
+    <div class="row" style="gap:8px"><button class="btn" type="submit">${r ? 'Save changes' : 'Post my ride'}</button><button type="button" class="btn ghost" data-act="cp-cancel" data-id="${e.id}">Cancel</button></div></form>`;
+}
+function cpRideCard(e, r, open){
+  const left = Math.max(0, r.seats - r.taken), inside = r.mine || r.my_status === 'accepted', mineAny = (cpRides(e.id).rides || []).some(x => x.mine || x.my_status === 'accepted');
+  const photo = ui.cpCar && ui.cpCar.id === r.id ? `<img src="${esc(ui.cpCar.url)}" alt="${esc(r.car)}" style="max-width:100%;max-height:340px;width:auto;border-radius:8px;border:1px solid var(--line)">` : '';
+  const act = !open ? '' : r.mine ? `<button class="btn ghost small" data-act="cp-edit" data-id="${e.id}">Change my ride</button>${armBtn('cp-del-' + r.id, 'Take it down', 'Click again to take it down', 'cp-del', r.id)}`
+    : r.my_status === 'accepted' ? armBtn('cp-leave-' + r.id, 'Give up my seat', 'Click again to give up your seat', 'cp-leave', r.id)
+    : r.my_status === 'pending' ? `<span class="going" style="background:var(--tint);color:var(--ink)">Waiting for ${esc(r.driver.split(' ')[0])} to answer</span><button class="btn ghost small" data-act="cp-leave" data-id="${r.id}">Take back my request</button>`
+    : r.my_status === 'declined' ? '<span class="muted">This car isn’t available for you.</span>'
+    : mineAny || !left || ui.cpAsk === r.id ? '' : `<button class="btn small" data-act="cp-ask" data-id="${r.id}" data-ev="${e.id}">Ask for a seat</button>`;
+  return `<div class="panel stack" style="gap:8px;padding:12px 14px${inside ? ';border-color:var(--brand-text)' : ''}">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>${r.mine ? 'Your car' : esc(r.driver) + '’s car'}</strong>
+      <span class="tag ${left ? 'ok' : ''}">${left ? `${left} of ${r.seats} ${r.seats === 1 ? 'seat' : 'seats'} open` : 'Full'}</span></div>
+    ${r.my_status === 'accepted' ? '<div class="notice"><span><strong>You have a seat in this car.</strong> ' + `Be there at ${fmtTime(r.meet_at)}. The car leaves at ${fmtTime(r.leave_at)}, with or without you.</span></div>` : ''}
+    <dl class="facts"><dt>From</dt><dd>${esc(r.area)}</dd>${inside ? `<dt>Meet at</dt><dd>${esc(r.place)} <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.place)}" target="_blank" rel="noopener">Map ↗</a></dd>` : ''}
+      <dt>Be there</dt><dd><strong>${fmtTime(r.meet_at)}</strong></dd><dt>Leaving</dt><dd><strong>${fmtTime(r.leave_at)}</strong></dd>
+      <dt>Ride back</dt><dd>${r.round_trip ? (r.back_at ? 'Yes, around ' + fmtTime(r.back_at) : 'Yes') : 'No, one way'}</dd>
+      ${inside ? `<dt>Car</dt><dd>${esc(r.car)}${photo ? '' : ` <button type="button" class="btn ghost small" data-act="cp-car" data-id="${r.id}" data-ev="${e.id}">See the picture</button>`}</dd>` : ''}
+      ${r.note ? `<dt>Note</dt><dd>${esc(r.note)}</dd>` : ''}
+      ${r.riders && (r.riders.length || r.mine) ? `<dt>Riders</dt><dd>${r.mine && r.riders.length ? r.riders.map(x => `<span class="row" style="gap:6px;align-items:center">${esc(x.name)} ${open ? armBtn('cp-off-' + x.id, 'Take off', 'Click again to take them off', 'cp-no', x.id) : ''}</span>`).join('') : esc(r.riders.map(x => x.name).join(', ') || 'Nobody yet')}</dd>` : ''}</dl>
+    ${photo}
+    ${r.mine && (r.requests || []).length ? `<div class="stack" style="gap:8px"><strong>${r.requests.length === 1 ? '1 person wants' : r.requests.length + ' people want'} a seat</strong>${r.requests.map(x => `<div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span>${esc(x.name)}${x.note ? `<br><span class="hint">“${esc(x.note)}”</span>` : ''}</span>
+      ${open ? `<span class="row" style="gap:6px">${left ? `<button class="btn small" data-act="cp-yes" data-id="${x.id}">Accept</button>` : ''}<button class="btn ghost small" data-act="cp-no" data-id="${x.id}">Decline</button></span>` : ''}</div>`).join('')}</div>` : ''}
+    ${ui.cpAsk === r.id && open && !r.my_status && !mineAny ? `<form class="stack" id="f-cp-ask" data-id="${r.id}" data-ev="${e.id}" style="gap:8px"><label>Note to ${esc(r.driver.split(' ')[0])} <span class="hint">(optional)</span><input id="cp-ask-note" maxlength="300" placeholder="Like: I have class until 1:50, so I’ll be there right at 2"></label>
+      <div class="err" id="cp-ask-err"></div><div class="row" style="gap:8px"><button class="btn small" type="submit">Send request</button><button type="button" class="btn ghost small" data-act="cp-ask" data-id="" data-ev="${e.id}">Cancel</button></div></form>` : ''}
+    <div class="row" style="gap:8px;align-items:center">${inside && r.chat_id ? `<a class="btn ghost small" href="#messages/${r.chat_id}">Open the car’s chat</a>` : ''}${act}${!r.mine && can('officer') ? armBtn('cp-del-' + r.id, 'Remove (officer)', 'Click again to remove this ride', 'cp-del', r.id) : ''}</div></div>`;
+}
+function carpoolBox(e){
+  if (!e.travel || e.virtual || isPast(e)) return '';
+  const note = e.travelNote ? ' ' + linkify(e.travelNote) : '';
+  if (e.travel === 'provided') return `<div class="notice"><span><strong>Transportation is provided.</strong>${note}</span></div>`;
+  const tm = session && isCase(e) ? myTeam(e.id) : null, who = !!session && (going(e.id).includes(session) || !!(tm && tm.status === 'in' && tm.members.some(m => m.me && m.confirmed)));
+  const head = `<div><h3 style="margin:0">Carpool</h3>${note ? `<span class="hint">${note.trim()}</span>` : ''}</div>`;
+  if (e.draft) return `<section class="panel stack" style="gap:8px">${head}<span class="hint">People who RSVP can offer and ask for rides here once the event is published.</span></section>`;
+  if (!who && !can('officer')) return hasStarted(e) ? '' : `<section class="panel stack" style="gap:8px">${head}<span>Need a ride, or have room in your car? ${session ? (isCase(e) ? 'Join a team' : 'RSVP') : 'Sign in and RSVP'} to see the carpool.</span></section>`;
+  if (partLoaded) return `<section class="panel stack" style="gap:8px">${head}<span class="muted">Loading rides…</span></section>`;
+  const c = cpRides(e.id), rides = [...(c.rides || [])].sort((a, b) => (b.mine || b.my_status === 'accepted') - (a.mine || a.my_status === 'accepted') || (a.taken >= a.seats) - (b.taken >= b.seats)), needs = c.needs || [];
+  const open = who && !hasStarted(e), mine = rides.find(r => r.mine), seat = rides.find(r => r.my_status === 'accepted'), need = needs.find(n => n.me), form = ui.cpForm === e.id && open && !seat;
+  return `<section class="panel stack" id="carpool" style="gap:12px">${head}
+    ${form ? cpForm(e, mine) : ''}
+    ${!form && open && !mine && !seat ? `<div class="row" style="gap:8px;align-items:center"><button class="btn small" data-act="cp-edit" data-id="${e.id}">Offer a ride</button>${need ? `<span class="going">You’re on the list for a ride.</span><button class="btn ghost small" data-act="cp-need-off" data-id="${e.id}">Take me off</button>` : ui.cpNeed === e.id ? '' : `<button class="btn ghost small" data-act="cp-need" data-id="${e.id}">I need a ride</button>`}</div>
+      ${ui.cpNeed === e.id && !need ? `<form class="stack" id="f-cp-need" data-id="${e.id}" style="gap:8px"><label>Where would you be coming from? <span class="hint">(optional)</span><input id="cp-need-area" maxlength="80" placeholder="Like: Provo, or UVU campus"></label>
+        <span class="hint">Everyone who RSVP’d can see your name and this. You can still ask any driver below for a seat.</span><div class="err" id="cp-need-err"></div><div class="row" style="gap:8px"><button class="btn small" type="submit">Add me to the list</button><button type="button" class="btn ghost small" data-act="cp-need" data-id="">Cancel</button></div></form>` : ''}` : ''}
+    ${rides.filter(r => !(form && r.mine)).map(r => cpRideCard(e, r, open)).join('') || (form ? '' : '<span class="muted">No rides yet.</span>')}
+    ${needs.length ? `<div><strong>${needs.length === 1 ? '1 person still needs' : needs.length + ' people still need'} a ride</strong><div>${needs.map(n => esc(n.name) + (n.me ? ' (you)' : '') + (n.area ? ` <span class="hint">from ${esc(n.area)}</span>` : '')).join('<br>')}</div></div>` : ''}
+    <span class="hint">Members set up these rides themselves. WFA and UVU don’t arrange them or check drivers or cars.</span></section>`;
+}
+// Says what went wrong, or redraws with the latest rides.
+async function cpDo(evId, name, args, ok, errId){
+  const r = await sb.rpc(name, args), why = r.error ? errMsg(r.error) : r.data !== 'ok' ? CP_WHY[r.data] || 'That didn’t work. Try again.' : '';
+  const box = errId && document.getElementById(errId);
+  if (why && box){ box.textContent = why; return false; }
+  toast(why || ok); try { await load(); } catch (_) {} ui.dirtyForm = false; refreshEvent(evId); return !why;
+}
+const cpEventOf = id => ((db.carpool || []).find(c => (c.rides || []).some(r => r.id === id || [...(r.riders || []), ...(r.requests || [])].some(x => x.id === id))) || {}).event_id;
+// The departure time comes first. The meeting time follows it, keeping the same gap, and can be earlier but never less than 15 minutes before.
+document.addEventListener('input', ev => {
+  if (ev.target.id !== 'cp-leave') return;
+  const l = ev.target.value, m = document.getElementById('cp-meet'), late = document.getElementById('cp-late'), e = evById((ev.target.closest('form') || {}).dataset.id); if (!l || !m || !e) return;
+  if (cpMin(l) < CP_GAP) return;
+  m.value = cpHm(Math.max(0, cpMin(l) - Math.max(CP_GAP, +m.dataset.gap || CP_GAP))); if (late) late.hidden = cpMin(l) < cpMin(e.start);
+});
+document.addEventListener('change', ev => {
+  if (ev.target.id !== 'cp-meet') return;
+  const l = (document.getElementById('cp-leave') || {}).value, m = ev.target, hint = document.getElementById('cp-meet-hint'); if (!l || !m.value) return;
+  const last = cpMin(l) - CP_GAP, over = cpMin(m.value) > last; if (over) m.value = cpHm(Math.max(0, last)); m.dataset.gap = cpMin(l) - cpMin(m.value);
+  if (hint) hint.textContent = over ? `Set to ${fmtTime(m.value)}, the latest it can be: 15 minutes before you leave.` : 'When riders should be there. At least 15 minutes before you leave.';
+});
 // Virtual events another organization hosts: send a screenshot of yourself attending to get the points.
 function proofBox(e, here){
   const pts = evPts(e), c = proofClaim(e), due = proofDueMs(e, c), p = `${pts} points`;
@@ -10811,6 +10920,7 @@ function syncCaseBox(){
   else document.querySelectorAll('.ev-final').forEach(el => { if (el.id !== 'ev-go-wrap') el.hidden = false; });
   const vb = document.getElementById('ev-virtual'), jw = document.getElementById('ev-join-wrap'), lw = document.getElementById('ev-loc-wrap');
   if (vb && jw && lw){ jw.hidden = !vb.checked; lw.hidden = vb.checked; }
+  const tw = document.getElementById('ev-travel-wrap'); if (tw) tw.hidden = c.value === 'officer_meeting' || !!(vb && vb.checked);
   if (c.dataset.was !== c.value){ c.dataset.was = c.value; rqRedraw(); }
 }
 ['input', 'change', 'click', 'keyup'].forEach(t => document.addEventListener(t, ev => { if (ev.target && ['ev-cat', 'ev-reg', 'ev-virtual'].includes(ev.target.id)) syncCaseBox(); }, true));
@@ -10985,7 +11095,7 @@ document.addEventListener('click', async ev => {
   if (!t) return;
   const a = t.dataset.act, id = t.dataset.id;
   if (t.dataset.close) closeModal();
-  if (t.dataset.key && ui.armed !== t.dataset.key){ readMail(); ui.armed = t.dataset.key; render(); if (/^(unrsvp|wl-leave)-/.test(t.dataset.key) && route() !== 'event') openEvent(id); return; }
+  if (t.dataset.key && ui.armed !== t.dataset.key){ readMail(); ui.armed = t.dataset.key; render(); if (/^(unrsvp|wl-leave)-/.test(t.dataset.key) && route() !== 'event') openEvent(id); else if (/^cp-/.test(t.dataset.key) && route() !== 'event') refreshEvent(cpEventOf(id)); return; }
   ui.armed = null;
   switch (a){
     case 'who-menu': { const u = me(), r = role();
@@ -11437,6 +11547,22 @@ document.addEventListener('click', async ev => {
     case 'refresh-code': await showCode(id); break;
     case 'new-code': await showCode(id, true); break;
     case 'report-ev': ui.reportEvent = id; render(); break;
+    case 'cp-maps': { const from = (document.getElementById('cp-place') || {}).value.trim(), e = evById(id); if (!e) break;
+      if (!from){ document.getElementById('cp-err').textContent = 'Enter the exact meeting spot first, so Google Maps knows where you’re leaving from.'; document.getElementById('cp-place').focus(); break; }
+      window.open(cpMapsUrl(from, e), '_blank', 'noopener'); break; }
+    case 'cp-edit': ui.cpForm = id; ui.cpNeed = null; ui.cpAsk = null; refreshEvent(id); setTimeout(() => { const f = document.getElementById('f-cp-offer'); if (f) f.scrollIntoView({ block: 'nearest' }); }); break;
+    case 'cp-cancel': ui.cpForm = null; ui.dirtyForm = false; refreshEvent(id); break;
+    case 'cp-need': { const was = ui.cpNeed; ui.cpNeed = id || null; refreshEvent(id || was); setTimeout(() => { const i = document.getElementById('cp-need-area'); if (i) i.focus(); }); break; }
+    case 'cp-need-off': await cpDo(id, 'carpool_need', { p_event: id, p_on: false, p_area: '' }, 'You’re off the list'); break;
+    case 'cp-ask': ui.cpAsk = id || null; refreshEvent(t.dataset.ev); setTimeout(() => { const i = document.getElementById('cp-ask-note'); if (i) i.focus(); }); break;
+    case 'cp-yes': await cpDo(cpEventOf(id), 'carpool_answer', { p_req: id, p_ok: true }, 'Accepted. They’ll get the details'); break;
+    case 'cp-no': await cpDo(cpEventOf(id), 'carpool_answer', { p_req: id, p_ok: false }, 'Done. We’ll let them know'); break;
+    case 'cp-leave': await cpDo(cpEventOf(id), 'carpool_leave', { p_ride: id }, 'Done'); break;
+    case 'cp-del': await cpDo(cpEventOf(id), 'carpool_cancel', { p_ride: id }, 'Ride taken down. We’ll tell anyone it affects'); break;
+    case 'cp-car': { const r = (cpRides(t.dataset.ev).rides || []).find(x => x.id === id); if (!r || !r.photo) break;
+      const { data, error } = await sb.storage.from('carpool-cars').createSignedUrl(r.photo, 3600);
+      if (error || !data){ toast('That picture couldn’t be opened. Try again.'); break; }
+      ui.cpCar = { id, url: data.signedUrl }; refreshEvent(t.dataset.ev); break; }
     case 'proof-view': { const c = (db.claims || []).find(x => x.event_id === id && x.email === t.dataset.email), ev = evById(id); if (!c || !ev) break;
       const { data, error } = await sb.storage.from('event-proofs').createSignedUrl(c.proof, 300);
       if (error || !data) { toast('That screenshot couldn’t be opened. Try again.'); break; }
@@ -12785,6 +12911,32 @@ async function handleSubmit(f, v, err){
     await load(); toast('Checked in · ' + ptsText(e)); render(); if (route() !== 'event') openEvent(id);
   }
 
+  if (f.id === 'f-cp-offer'){
+    const id = f.dataset.id, r = cpMyRide(id), file = document.getElementById('cp-photo').files[0], leave = v('cp-leave'), meet = v('cp-meet'), seats = parseInt(v('cp-seats')), btn = f.querySelector('[type=submit]');
+    if (!v('cp-area')) return err('cp-err', 'Enter the general area you’re leaving from.');
+    if (!v('cp-place')) return err('cp-err', 'Enter the exact meeting spot.');
+    if (!leave || !meet) return err('cp-err', 'Enter when you’re leaving.');
+    if (cpMin(leave) - cpMin(meet) < CP_GAP) return err('cp-err', CP_WHY.meet);
+    if (!(seats >= 1 && seats <= 7)) return err('cp-err', CP_WHY.seats);
+    if (!v('cp-car')) return err('cp-err', 'Enter your car’s color, make, and model.');
+    if (!file && !r) return err('cp-err', CP_WHY.nophoto);
+    err('cp-err', ''); btn.disabled = true;
+    try {
+      if (file){
+        const uid = ((await sb.auth.getUser()).data.user || {}).id; if (!uid) return err('cp-err', CP_WHY.signin);
+        let blob; try { blob = await (await fetch(await shrink(file))).blob(); } catch (_) { return err('cp-err', 'That file isn’t a picture we can read. Use a JPG or PNG.'); }   // redrawing it also drops the photo's location data
+        const up = await sb.storage.from('carpool-cars').upload(`${id}/${uid}.jpg`, blob, { contentType: 'image/jpeg', upsert: true, cacheControl: '0' }); if (up.error) return err('cp-err', errMsg(up.error));
+        ui.cpCar = null;
+      }
+      const back = document.getElementById('cp-back').checked;
+      const x = await sb.rpc('carpool_offer', { p_event: id, p_seats: seats, p_area: v('cp-area'), p_place: v('cp-place'), p_car: v('cp-car'), p_leave: leave, p_meet: meet, p_back: back, p_back_at: back ? v('cp-back-at') || null : null, p_note: v('cp-note') });
+      if (x.error) return err('cp-err', errMsg(x.error)); if (x.data !== 'ok') return err('cp-err', CP_WHY[x.data] || 'That didn’t work. Try again.');
+      ui.cpForm = null; ui.dirtyForm = false; toast(r ? 'Ride updated' : 'Your ride is posted. We’ll let you know when someone asks for a seat'); await load(); refreshEvent(id);
+    } finally { btn.disabled = false; }
+    return;
+  }
+  if (f.id === 'f-cp-ask'){ if (await cpDo(f.dataset.ev, 'carpool_ask', { p_ride: f.dataset.id, p_note: v('cp-ask-note') }, 'Request sent. We’ll tell you when they answer', 'cp-ask-err')) ui.cpAsk = null; return; }
+  if (f.id === 'f-cp-need'){ if (await cpDo(f.dataset.id, 'carpool_need', { p_event: f.dataset.id, p_on: true, p_area: v('cp-need-area') }, 'You’re on the list', 'cp-need-err')) ui.cpNeed = null; return; }
   if (f.id === 'f-proof'){
     const id = f.dataset.id, file = document.getElementById('pf-file').files[0], uid = ((await sb.auth.getUser()).data.user || {}).id;
     if (!file) return err('pf-err', 'Choose your screenshot.'); if (!uid) return err('pf-err', 'Sign in first.');
@@ -12910,6 +13062,10 @@ async function handleSubmit(f, v, err){
     e.dress_note = e.cat === 'officer_meeting' ? '' : v('ev-dress-note').trim().slice(0, 200);
     e.host = e.cat !== 'officer_meeting' && document.getElementById('ev-host-on')?.checked ? v('ev-host').trim().slice(0, 120) : '';
     if (e.cat !== 'officer_meeting' && document.getElementById('ev-host-on')?.checked && !e.host) return err('ev-err', 'Enter who’s hosting it, like UVU Real Estate Club.');
+    if (document.getElementById('ev-travel')){
+      e.travel = virtual || e.cat === 'officer_meeting' ? '' : v('ev-travel'); e.travel_note = e.travel ? v('ev-travel-note').trim().slice(0, 300) : '';
+      if (e.travel === 'carpool' && e.reg_mode !== 'rsvp') return err('ev-err', 'Only people who RSVP can see the carpool. Under Registration, choose “RSVP on this site,” or change how people are getting there.');
+    }
     if (virtual && e.reg_mode === 'none') return err('ev-err', 'People only get the link to a virtual event by signing up. Under Registration, choose “RSVP on this site.”');
     if (e.reg_mode === 'link' && !e.reg_url) return err('ev-err', 'Paste the link to the registration page, like https://…');
     if (e.reg_mode !== 'rsvp'){ e.cap = 0; if (e.reg_mode === 'link') e.members_only = false; }

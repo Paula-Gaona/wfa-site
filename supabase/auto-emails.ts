@@ -673,6 +673,21 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       }
       await new Promise((res) => setTimeout(res, 600));
     }
+    // Carpool (145-carpool.sql): requests, answers, changes, and the day-before plan. As a notification on a device if they
+    // have one signed up, otherwise by email. Each is claimed first so it only goes out once, and released if it didn't send.
+    const { data: rides } = await db.rpc('carpool_due');
+    for (const c of (rides || []) as { id: string; event_id: string; to_email: string; subject: string; body: string }[]) {
+      const { data: got } = await db.from('carpool_notes').update({ sent_at: new Date().toISOString() }).eq('id', c.id).is('sent_at', null).select('id');
+      if (!got?.length || testSet.has(c.to_email)) continue;
+      const link = `${site}/#event/${c.event_id}`;
+      const reached = await sendPush(db, pushOn && hasDevice.has(c.to_email) ? [c.to_email] : [], c.subject, c.body, link, `carpool-${c.id}`);
+      if (reached.size) continue;
+      const r = await resendBatch([{ to: [c.to_email], subject: c.subject,
+        html: htmlEmail(`<p style="margin:0 0 12px">${escHtml(hi(c.to_email))}</p><p style="margin:0 0 12px;white-space:pre-wrap">${escHtml(c.body)}</p>`, { label: 'Open the event page', url: link }, `You're getting this because you're part of a carpool on the Wolverine Finance Association site.`),
+        text: `${hi(c.to_email)}\n\n${c.body}\n\nEvent page: ${link}` }]);
+      if (!r.ok) await db.from('carpool_notes').update({ sent_at: null }).eq('id', c.id);
+      await new Promise((res) => setTimeout(res, 600));
+    }
     // Screenshots an officer didn't approve: tell the member why, and that they can send another one.
     const { data: turned } = await db.from('attendance_claims').select('event_id, email, reason, reviewed_at').eq('status', 'denied').neq('proof', '').is('told_at', null).limit(100);
     if (turned?.length) {
@@ -700,6 +715,16 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
           const { data: files } = await box.list(f.name, { limit: 1000 });
           const old = (files || []).filter((x) => Date.parse(x.updated_at || x.created_at || '') < before).map((x) => `${f.name}/${x.name}`);
           if (old.length) await box.remove(old);
+        }
+        // Car pictures, two weeks after the event.
+        const cars = db.storage.from('carpool-cars'), { data: evFolders } = await cars.list('', { limit: 1000 });
+        if (evFolders?.length) {
+          const { data: evDates } = await db.from('events').select('id, date').in('id', evFolders.map((f) => f.name));
+          const keep = new Set((evDates || []).filter((e) => mtMs(e.date, '23:59') > Date.now() - 14 * DAY).map((e) => e.id));
+          for (const f of evDates ? evFolders.filter((x) => !keep.has(x.name)) : []) {
+            const { data: files } = await cars.list(f.name, { limit: 1000 });
+            if (files?.length) await cars.remove(files.map((x) => `${f.name}/${x.name}`));
+          }
         }
       }
     }
