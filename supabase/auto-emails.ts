@@ -867,10 +867,10 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
         if (!claim.error) {
           const finish = (row: Record<string, unknown>) => db.from('job_digest_log').update(row).eq('week', week);
           const today = isoDay(Date.now());
-          const { data: jobRows } = await db.from('job_postings').select('id, kind, company, title, url, opens_on, closes_on, careers, states, remote, created_at').is('mailed_at', null).neq('kind', 'employer');
+          const { data: jobRows } = await db.from('job_postings').select('id, kind, company, title, url, opens_on, closes_on, careers, states, remote, masters_only, created_at').is('mailed_at', null).neq('kind', 'employer');
           const { data: careerRows } = await db.from('careers').select('id, title');
           const { data: firmRows } = await db.from('notable_firms').select('name, kind, aliases');
-          type JobRow = { id: string; kind: string; company: string; title: string; url: string; opens_on: string | null; closes_on: string | null; careers: string[]; states: string[]; remote: boolean; created_at: string };
+          type JobRow = { id: string; kind: string; company: string; title: string; url: string; opens_on: string | null; closes_on: string | null; careers: string[]; states: string[]; remote: boolean; masters_only: boolean; created_at: string };
           const open = ((jobRows || []) as JobRow[]).filter((j) => (!j.closes_on || j.closes_on >= today) && (!j.opens_on || j.opens_on <= today));
           const careerName = new Map((careerRows || []).map((c) => [c.id, c.title]));
           const norm = (x: string) => ' ' + String(x || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
@@ -886,7 +886,9 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
             const score = (j: JobRow) => ((likes.size && (j.careers || []).some((c) => likes.has(careerName.get(c) || '')) ? 100 : 0)
               + (kinds.length > 1 && j.kind === kinds[0] ? 40 : 0) + (({ wall_street: 25, buy_side: 25, big4: 20, consulting: 20, big_company: 18 } as Record<string, number>)[kindOf(j.company)] || 0)
               + (utah(j) ? 10 : 0) + (focus === 'big' && bigName(j) ? 60 : focus === 'utah' && utah(j) ? 60 : 0));
-            const list = open.filter((j) => kinds.includes(j.kind)).map((j) => [j, score(j)] as [JobRow, number])
+            // Master's-only openings (144-masters-only-jobs.sql) don't go to undergrads.
+            const undergrad = ['Freshman', 'Sophomore', 'Junior', 'Senior'].includes(m.year || '');
+            const list = open.filter((j) => kinds.includes(j.kind) && !(undergrad && j.masters_only)).map((j) => [j, score(j)] as [JobRow, number])
               .sort((a, b) => b[1] - a[1] || String(b[0].created_at).localeCompare(String(a[0].created_at)));
             // An even spread across career paths: one from each of their career interests in turn (or every career
             // path, if they have none), best-scored first, then any open spots in score order. At most 2 per company.
@@ -912,7 +914,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
             const link = `${site}/#jobs`, KIND: Record<string, string> = { internship: 'Internship', full_time: 'Full-time' };
             const dayOf = (d: string) => fmtDay(mtMs(d, '12:00'));
             const where = (j: JobRow) => [...(j.states || []), ...(j.remote ? ['Remote'] : [])].join(', ');
-            const meta = (j: JobRow) => [KIND[j.kind] || '', where(j), j.closes_on ? 'Apply by ' + dayOf(j.closes_on) : ''].filter(Boolean).join(' - ');
+            const meta = (j: JobRow) => [KIND[j.kind] || '', j.masters_only ? "Master's or higher" : '', where(j), j.closes_on ? 'Apply by ' + dayOf(j.closes_on) : ''].filter(Boolean).join(' - ');
             const chip = (x: string, c: string) => `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:${c};font-size:11px;font-weight:bold;color:#ffffff">${x}</span>`;
             const card = (j: JobRow) => `<tr><td style="padding:10px 0;border-bottom:1px solid #DCDAD5"><div style="font-weight:bold">${escHtml(j.company)}${bigName(j) ? chip('Big name', '#1a1a1a') : ''}${utah(j) ? chip('Utah', '#185C33') : ''}</div>` +
               `<div style="margin:2px 0"><a href="${escHtml(j.url)}" style="color:#185C33;font-weight:bold">${escHtml(j.title)}</a></div><div style="font-size:13px;color:#595959">${escHtml(meta(j))}</div></td></tr>`;
