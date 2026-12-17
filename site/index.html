@@ -8395,13 +8395,14 @@ function guideBody(){
   return `<div class="stack" style="gap:18px">
     <p class="muted" style="margin:0">How the WFA runs a ${isWs ? 'workshop' : who + ' event'}: what to send and when, who does what, and what to bring. Pick an event and the dates, numbers, and emails fill in for it.</p>
     <label style="max-width:16rem">Guide<select id="guide-type"><option value="guest_speaker" ${type === 'guest_speaker' ? 'selected' : ''}>Guest speaker</option><option value="panel" ${isPanel ? 'selected' : ''}>Panel</option><option value="workshop" ${isWs ? 'selected' : ''}>Workshop</option></select></label>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="copy-text" data-text="${guideLink(guideSlug(type))}" data-label="Link to the ${isWs ? 'workshop' : isPanel ? 'panel' : 'guest speaker'} guide copied">Copy link to this guide</button><span class="hint">Only officers can open it.</span></div>
     <label style="max-width:40rem">Event<select id="guide-ev"><option value="">New event</option>${evs.map(x => `<option value="${x.id}" ${e && x.id === e.id ? 'selected' : ''}>${fmtDay(x.date)} · ${esc(x.title)}${x.draft ? ' (draft)' : ''}${isPast(x) ? ' (past)' : ''}</option>`).join('')}</select>
       ${evs.length ? '' : `<span class="hint">No ${isWs ? 'workshops' : who + ' events'} are coming up. Start one here and it shows in this list.</span>`}</label>
     <div><button class="btn${e ? ' ghost' : ''} small" data-act="guide-new" data-type="${type}">Start a new ${isPanel ? 'panel' : isWs ? 'workshop' : 'guest speaker event'}</button></div>
     ${e ? `<section class="panel stack" style="gap:8px">
       <div><h3 style="margin:0">${esc(e.title)} ${e.draft ? '<span class="tag">Draft</span>' : ''}</h3>
         <div class="ev-sub">${fmtDay(e.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} · ${esc(e.loc) || 'No location yet'} · ${days === 0 ? 'Today' : days > 0 ? `In ${days} day${days === 1 ? '' : 's'}` : `${-days} day${days === -1 ? '' : 's'} ago`}${e.draft ? '' : ` · ${rsvpCount(e.id)} RSVP${rsvpCount(e.id) === 1 ? '' : 's'}${e.cap ? ' of ' + e.cap : ''}`}</div></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn small" data-act="guide-edit" data-id="${e.id}">Edit details</button>${e.draft ? '' : `<a class="btn ghost small" href="#event/${e.id}">See the event page</a>`}${isWs && !g.outside ? '' : `<button class="btn ghost small" data-act="guest-mail" data-id="${e.id}">${isPanel ? 'Panelist emails' : isWs ? 'Presenter emails' : 'Guest emails'}</button>`}<button class="btn ghost small" data-act="fly-open" data-id="${e.id}">Flyer maker</button>${hasSpkPage(e) ? `<a class="btn ghost small" href="#speaker/preview/${e.id}">See the ${isPanel ? 'panelist' : 'speaker'} page</a>` : ''}
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn small" data-act="guide-edit" data-id="${e.id}">Edit details</button><button class="btn ghost small" data-act="copy-text" data-text="${guideLink(e.id)}" data-label="Link to this event’s guide copied">Copy link to this event’s guide</button>${e.draft ? '' : `<a class="btn ghost small" href="#event/${e.id}">See the event page</a>`}${isWs && !g.outside ? '' : `<button class="btn ghost small" data-act="guest-mail" data-id="${e.id}">${isPanel ? 'Panelist emails' : isWs ? 'Presenter emails' : 'Guest emails'}</button>`}<button class="btn ghost small" data-act="fly-open" data-id="${e.id}">Flyer maker</button>${hasSpkPage(e) ? `<a class="btn ghost small" href="#speaker/preview/${e.id}">See the ${isPanel ? 'panelist' : 'speaker'} page</a>` : ''}
         ${tasks.length ? `<button class="btn ghost small" data-act="guide-plan" data-id="${e.id}">Checklist: ${done} of ${tasks.length} done</button>` : ''}</div>
       ${tasks.length ? `<label style="max-width:22rem">Who’s running this event<select id="guide-runner-change" data-ev="${e.id}">${leadOptions(runner)}</select>
           <span class="hint">They get a reminder the day before each step on the checklist is due. Changing this hands them every unfinished step.</span></label>`
@@ -10625,13 +10626,28 @@ function viewNotFound(){
 // Officer and admin tabs live in the address (#officer/stats, #admin/applications), so a refresh,
 // a bookmark, or the back button lands on the same tab.
 const TAB_KEY = { officer: ['officerTab', OFFICER_TABS], admin: ['adminTab', ADMIN_TABS] };
+// Each guide has its own address: #officer/guide/panel, or #officer/guide/<event id> for one event's guide.
+const guideSlug = type => type.replace('_', '-');
+const guideLink = x => SITE_URL + '/#officer/guide/' + x;
+function openGuideAddress(x){
+  const type = GUIDE_CATS.find(c => guideSlug(c) === x);
+  if (type){ ui.guideType = type; ui.guideEv = undefined; return; }
+  const ev = evById(x); ui.guideEv = x; if (ev && GUIDE_CATS.includes(ev.cat)) ui.guideType = ev.cat;
+}
+function guideAddress(){
+  const ev = ui.guideEv ? evById(ui.guideEv) : null;
+  // Signed out, a draft isn't loaded yet: keep its address so the guide opens after signing in.
+  if (ui.guideEv && (ev ? GUIDE_CATS.includes(ev.cat) && !hostedElsewhere(ev) : !can('officer'))) return ui.guideEv;
+  return guideSlug(GUIDE_CATS.includes(ui.guideType) ? ui.guideType : 'guest_speaker');
+}
 function syncTabHash(r){
   const tk = TAB_KEY[r]; if (!tk || /access_token|error_description/.test(location.hash)) return;
   const [key, tabs] = tk, sub = location.hash.slice(1).split('/')[1], third = location.hash.slice(1).split('/')[2];
   if (r === 'officer' && sub === 'scheduling' && third && location.hash !== ui._hash) ui.schedOpen = third;   // a link to one request
   // The address changed (refresh, back button, pasted link): it decides the tab.
   if (location.hash !== ui._hash && sub && tabs.some(([k]) => k === sub)) ui[key] = sub;
-  const want = '#' + r + '/' + ui[key];
+  if (r === 'officer' && sub === 'guide' && third && location.hash !== ui._hash) openGuideAddress(third);
+  const want = '#' + r + '/' + ui[key] + (r === 'officer' && ui[key] === 'guide' ? '/' + guideAddress() : '');
   if (location.hash !== want) history.replaceState(null, '', want);
   ui._hash = want;
 }
