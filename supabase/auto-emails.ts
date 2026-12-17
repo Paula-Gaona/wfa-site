@@ -179,10 +179,10 @@ const PREP: Record<string, string[]> = {
 
 function htmlEmail(bodyHtml: string, button: { label: string; url: string }, footer: string, after = '') {
   return `<div style="font-family:Arial,Helvetica,sans-serif;width:100%;color:#14231a">
-  <div style="background:#123622;color:#ffffff;padding:14px 20px;font-weight:bold;letter-spacing:.08em;text-align:center;border-bottom:2px solid #b8923a">WOLVERINE FINANCE ASSOCIATION</div>
+  <div style="background:#185C33;color:#ffffff;padding:14px 20px;font-weight:bold;text-align:center;border-bottom:2px solid #D2AC5F">Wolverine Finance Association</div>
   <div style="padding:20px;font-size:15px;line-height:1.55">${bodyHtml}
-    <p style="margin:24px 0"><a href="${escHtml(button.url)}" style="background:#1f4d2e;color:#ffffff;padding:12px 22px;border-radius:3px;text-decoration:none;font-weight:bold;display:inline-block">${escHtml(button.label)}</a></p>${after}</div>
-  <div style="padding:0 20px 20px;font-size:12px;color:#5e6b60">${footer}</div>
+    <p style="margin:24px 0"><a href="${escHtml(button.url)}" style="background:#185C33;color:#ffffff;padding:12px 22px;border-radius:3px;text-decoration:none;font-weight:bold;display:inline-block">${escHtml(button.label)}</a></p>${after}</div>
+  <div style="padding:0 20px 20px;font-size:12px;color:#595959">${footer}</div>
 </div>`;
 }
 
@@ -201,7 +201,7 @@ function linkEmail(r: LinkRow, site: string) {
   const cancel = r.guest ? '' : `Can't make it anymore? Cancel your ${r.cat === 'case_competition' ? 'registration' : 'RSVP'} on the event page.`;
   const after = [pts, cancel].filter(Boolean);
   const p = (x: string) => `<p style="margin:0 0 12px">${x}</p>`;
-  const pageLink = (x: string) => escHtml(x).replace('event page', `<a href="${escHtml(page)}" style="color:#1f4d2e">event page</a>`);
+  const pageLink = (x: string) => escHtml(x).replace('event page', `<a href="${escHtml(page)}" style="color:#185C33">event page</a>`);
   const footer = `You're getting this because you signed up for this event on the Wolverine Finance Association site. Please don't share the link.`;
   return { to: [r.email], subject: r.changed ? `New link for ${r.title}` : `Your link for ${r.title}`,
     html: htmlEmail(p(escHtml(hello)) + p(escHtml(lead)), { label: 'Join the event', url: r.url }, footer, after.map((x) => p(pageLink(x))).join('')),
@@ -227,7 +227,7 @@ function fairConfirmEmail(f: FairFirm, ev: FairEvent, intro: string, site: strin
     subject: `You're registered: ${ev.title} on ${fmtDay(start).replace(/^\w+, /, '')}`.replace(/[\r\n]+/g, ' '),
     html: htmlEmail(p(escHtml(hello)) + p(escHtml(thanks)) + p(facts.map(([k, v]) => `<strong>${k}:</strong> ${escHtml(v)}`).join('<br>'))
       + (intro ? `<p style="margin:0 0 12px;white-space:pre-wrap">${escHtml(intro)}</p>` : '') + p(escHtml(use)), { label: 'Update Registration', url }, escHtml(note),
-      p(escHtml(share)) + p(`If you have a question, reach us through our <a href="${escHtml(contact)}" style="color:#1f4d2e">Contact page</a>.`) + p(escHtml(bye)) + p(escHtml(sign))),
+      p(escHtml(share)) + p(`If you have a question, reach us through our <a href="${escHtml(contact)}" style="color:#185C33">Contact page</a>.`) + p(escHtml(bye)) + p(escHtml(sign))),
     text: [hello, thanks, facts.map(([k, v]) => `${k}: ${v}`).join('\n'), intro, use, `Update Registration: ${url}`, share, `If you have a question, reach us through our Contact page: ${contact}`, bye, sign, note].filter(Boolean).join('\n\n'),
   };
 }
@@ -342,7 +342,7 @@ Deno.serve(async () => {
       const { data: digest } = await db.rpc('chat_digest');
       const list = ((digest || []) as { email: string; first: string; unread: number; chats: string }[])
         .filter((d) => !(choice(d.email, 'skip_email_if_push') && getsPush(d.email, 'messages')));
-      const chatFooter = `You're getting this because you have unread messages on the Wolverine Finance Association site. To stop these emails, change your Notification settings on the site: <a href="${site}/#account" style="color:#1f4d2e">${site}/#account</a>`;
+      const chatFooter = `You're getting this because you have unread messages on the Wolverine Finance Association site. To stop these emails, change your Notification settings on the site: <a href="${site}/#account" style="color:#185C33">${site}/#account</a>`;
       for (let i = 0; i < list.length; i += 100) {
         const chunk = list.slice(i, i + 100);
         const r = await resendBatch(chunk.map((d) => {
@@ -632,7 +632,7 @@ ${lastNote}`
           if (claim.error || !(claim.data || []).length || !ev) continue;
           await tell([lead], `You're running ${ev.title}`, `You've been put in charge of planning "${ev.title}" on ${fmtDay(mtMs(ev.date, '12:00'))}.
 
-Its guide lists every step with a due date, and you'll get a reminder the day before each one is due.`, 'Open the event guides', `${site}/#officer/guide`, `lead-${ev.id}`);
+Its guide lists every step with a due date, and you'll get a reminder the day before each one is due.`, 'Open the event guide', `${site}/#officer/guide/${ev.id}`, `lead-${ev.id}`);
         }
       }
     } catch (_) { /* not set up yet (120-event-guides.sql) */ }
@@ -718,7 +718,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
           const to = real((members || []).map((m) => m.email));
           const reached = await sendPush(db, to.filter((e) => pushOn && hasDevice.has(e)), subject, 'Check your year, majors, career interests, and resume.', link, `profile-${period}`);
           const viaEmail = to.filter((e) => !reached.has(e) && (byEmail.get(e) || {}).email_opt_in !== false);
-          const footer = `You're getting this because you're a Wolverine Finance Association member. To stop these emails, turn off club emails in My account: <a href="${link}" style="color:#1f4d2e">${link}</a>`;
+          const footer = `You're getting this because you're a Wolverine Finance Association member. To stop these emails, turn off club emails in My account: <a href="${link}" style="color:#185C33">${link}</a>`;
           let sent = reached.size;
           for (let i = 0; i < viaEmail.length; i += 100) {
             const chunk = viaEmail.slice(i, i + 100);
@@ -784,7 +784,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
           if (field === 'last_call_at') {
             const viaEmail = to.filter((e) => !reached.has(e) && (byEmail.get(e) || {}).email_opt_in !== false);
             const subject = `Last call for points: the ${season.name} leaderboard ends ${lastDay}`;
-            const footer = `You're getting this because you're a Wolverine Finance Association member. To stop these emails, turn off club emails in My account: <a href="${site}/#account" style="color:#1f4d2e">${site}/#account</a>`;
+            const footer = `You're getting this because you're a Wolverine Finance Association member. To stop these emails, turn off club emails in My account: <a href="${site}/#account" style="color:#185C33">${site}/#account</a>`;
             for (let i = 0; i < viaEmail.length; i += 100) {
               await resendBatch(viaEmail.slice(i, i + 100).map((e) => { const c = copy(e); return { to: [e], subject,
                 html: htmlEmail(`<p style="margin:0 0 12px">${escHtml(hi(e))}</p>${c.html}`, { label: 'See the leaderboard', url: link }, footer),
@@ -843,7 +843,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       const cap = Math.max(0, Math.min(5000, Number(cfg?.daily_cap ?? 500)));
       if (await sentToday() + viaEmail.length > cap) { await finish({ status: 'skipped', recipients: reached.size, detail: `Daily limit of ${cap} automatic emails reached` }); continue; }
 
-      const footer = `You're getting this because you're a Wolverine Finance Association member and haven't answered this survey yet. To stop these emails, turn off club emails in My account: <a href="${site}/#account" style="color:#1f4d2e">${site}/#account</a>`;
+      const footer = `You're getting this because you're a Wolverine Finance Association member and haven't answered this survey yet. To stop these emails, turn off club emails in My account: <a href="${site}/#account" style="color:#185C33">${site}/#account</a>`;
       let ok = 0, fail = 0, note = '';
       for (let i = 0; i < viaEmail.length; i += 100) {
         const chunk = viaEmail.slice(i, i + 100);
@@ -914,10 +914,10 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
             const where = (j: JobRow) => [...(j.states || []), ...(j.remote ? ['Remote'] : [])].join(', ');
             const meta = (j: JobRow) => [KIND[j.kind] || '', where(j), j.closes_on ? 'Apply by ' + dayOf(j.closes_on) : ''].filter(Boolean).join(' - ');
             const chip = (x: string, c: string) => `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:${c};font-size:11px;font-weight:bold;color:#ffffff">${x}</span>`;
-            const card = (j: JobRow) => `<tr><td style="padding:10px 0;border-bottom:1px solid #e3e0d6"><div style="font-weight:bold">${escHtml(j.company)}${bigName(j) ? chip('Big name', '#8a6a1f') : ''}${utah(j) ? chip('Utah', '#1f4d2e') : ''}</div>` +
-              `<div style="margin:2px 0"><a href="${escHtml(j.url)}" style="color:#1f4d2e;font-weight:bold">${escHtml(j.title)}</a></div><div style="font-size:13px;color:#5e6b60">${escHtml(meta(j))}</div></td></tr>`;
+            const card = (j: JobRow) => `<tr><td style="padding:10px 0;border-bottom:1px solid #DCDAD5"><div style="font-weight:bold">${escHtml(j.company)}${bigName(j) ? chip('Big name', '#1a1a1a') : ''}${utah(j) ? chip('Utah', '#185C33') : ''}</div>` +
+              `<div style="margin:2px 0"><a href="${escHtml(j.url)}" style="color:#185C33;font-weight:bold">${escHtml(j.title)}</a></div><div style="font-size:13px;color:#595959">${escHtml(meta(j))}</div></td></tr>`;
             const intro = 'Here are new finance openings picked for you. Many firms hire on a rolling basis, so apply early.';
-            const footer = `You're getting this because you're a Wolverine Finance Association member. Change your year, career interests, and job picks in My account, or turn off club emails there: <a href="${site}/#account" style="color:#1f4d2e">${site}/#account</a>`;
+            const footer = `You're getting this because you're a Wolverine Finance Association member. Change your year, career interests, and job picks in My account, or turn off club emails there: <a href="${site}/#account" style="color:#185C33">${site}/#account</a>`;
             let ok = 0, fail = 0, last = '';
             const used = new Set<string>();
             for (let i = 0; i < people.length; i += 100) {
@@ -989,7 +989,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       if (ev.reg_mode === 'link') continue;   // another organization's event: no WFA reminders or check-in (82-simpler-event-approvals.sql)
       const start = mtMs(ev.date, ev.start_time), end = mtMs(ev.date, ev.end_time);
       const link = `${site}/#event/${ev.id}`, when = `${fmtDay(start)}, ${fmtTime(start)} to ${fmtTime(end)}`;
-      const footer = `You're getting this because you're a Wolverine Finance Association member or asked for reminders about this event. Members can change which emails they get in Notification settings on the site, or turn club emails off in My account: <a href="${site}/#account" style="color:#1f4d2e">${site}/#account</a>`;
+      const footer = `You're getting this because you're a Wolverine Finance Association member or asked for reminders about this event. Members can change which emails they get in Notification settings on the site, or turn club emails off in My account: <a href="${site}/#account" style="color:#185C33">${site}/#account</a>`;
       const details = `<p style="margin:0 0 4px"><strong>${escHtml(ev.title)}</strong></p><p style="margin:0 0 4px">${escHtml(when)}</p>` +
         (ev.loc ? `<p style="margin:0 0 12px">${escHtml(ev.loc)}</p>` : '') +
         (ev.descr ? `<div style="margin:0 0 6px 18px;color:#3d4a40;white-space:pre-wrap">${escHtml(ev.descr)}</div>` : '');
@@ -1028,7 +1028,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
           return [n.join(', '), open ? `${open} open` : ''].filter(Boolean).join(', '); };
         const crewHtml = PHASES.map(([p, label]) => { const l = roles.filter((r) => r.phase === p); return l.length ? `<p style="margin:10px 0 2px;color:#3d4a40"><em>${label}</em></p><ul style="margin:0 0 6px;padding-left:20px">${l.map((r) => `<li><strong>${escHtml(r.name)}</strong> (${escHtml(at(r))}): ${escHtml(who(r))}</li>`).join('')}</ul>` : ''; }).join('');
         const crewText = PHASES.map(([p, label]) => { const l = roles.filter((r) => r.phase === p); return l.length ? `\n\n${label}:` + l.map((r) => `\n- ${r.name} (${at(r)}): ${who(r)}`).join('') : ''; }).join('');
-        const crewFooter = `You're getting this because you're on an officer role for this event. See or change the roles on the event page: <a href="${link}" style="color:#1f4d2e">${link}</a>`;
+        const crewFooter = `You're getting this because you're on an officer role for this event. See or change the roles on the event page: <a href="${link}" style="color:#185C33">${link}</a>`;
         jobs.push({ ev, kind: 'crew_1d', subject: `Tomorrow: your role at ${ev.title}`, emailTo: crew, pushTo: [],
           html: (g, email) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 12px">Thanks for helping with ${escHtml(ev.title)} tomorrow! Please arrive by <strong>${escHtml(arriveBy(email))}</strong>.</p>` +
             mine(email).map((r) => `<p style="margin:12px 0 4px"><strong>Your role: ${escHtml(r.name)}</strong> (arrive by ${escHtml(early(r))})</p>` + (r.duties ? `<p style="margin:0 0 6px;white-space:pre-wrap">${escHtml(r.duties)}</p>` : '')).join('') +
@@ -1072,7 +1072,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
         }
         // Virtual events: the join link goes only to people who signed up, since this reminder can go to everyone.
         const join = ev.is_virtual ? joinUrl.get(ev.id) || '' : '', joinSet = new Set(join ? [...await signedUp(ev), ...guestTo] : []);
-        const joinHtml = (email: string) => joinSet.has(email) ? `<p style="margin:0 0 12px"><strong>Join here:</strong> <a href="${escHtml(join)}" style="color:#1f4d2e">${escHtml(join)}</a></p>` : '';
+        const joinHtml = (email: string) => joinSet.has(email) ? `<p style="margin:0 0 12px"><strong>Join here:</strong> <a href="${escHtml(join)}" style="color:#185C33">${escHtml(join)}</a></p>` : '';
         const joinText = (email: string) => joinSet.has(email) ? `\nJoin here: ${join}` : '';
         // Day of: people whose question was starred (picked to be asked) get it back, with a heads-up that the host will call on
         // them to ask it themselves (so the speaker can see who's asking).
@@ -1084,7 +1084,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
         const sp = Array.isArray(ev.speakers) ? ev.speakers.map((x: { name?: string }) => String(x?.name || '').trim()).filter(Boolean) : [];
         const spName = sp.length === 1 ? sp[0] : sp.length ? 'the speakers' : 'the speaker';
         const qaNote = `Your question was picked for the Q&A. The emcee will call on you to ask your question yourself, so ${spName} can see who's asking. It's a great chance to introduce yourself and make a connection, so have ${'{n}'} ready:`;
-        const qaHtml = (email: string) => { const l = asked.get(email); return l ? `<div style="margin:16px 0 6px;padding:12px 14px;background:#f3f6f1;border-left:3px solid #1f4d2e"><p style="margin:0 0 6px"><strong>Get ready to be called on</strong></p><p style="margin:0 0 6px">${escHtml(qaNote.replace('{n}', l.length === 1 ? 'it' : 'them'))}</p><ul style="margin:0;padding-left:20px">${l.map((q) => `<li style="margin:0 0 4px">${escHtml(q)}</li>`).join('')}</ul></div>` : ''; };
+        const qaHtml = (email: string) => { const l = asked.get(email); return l ? `<div style="margin:16px 0 6px;padding:12px 14px;background:#F2F0EB;border-left:3px solid #185C33"><p style="margin:0 0 6px"><strong>Get ready to be called on</strong></p><p style="margin:0 0 6px">${escHtml(qaNote.replace('{n}', l.length === 1 ? 'it' : 'them'))}</p><ul style="margin:0;padding-left:20px">${l.map((q) => `<li style="margin:0 0 4px">${escHtml(q)}</li>`).join('')}</ul></div>` : ''; };
         const qaText = (email: string) => { const l = asked.get(email); return l ? `\n\nGET READY TO BE CALLED ON\n${qaNote.replace('{n}', l.length === 1 ? 'it' : 'them')}` + l.map((q) => `\n- ${q}`).join('') : ''; };
         const askers = real([...asked.keys()]).filter((e) => byEmail.has(e) && getsEmail(e, 'events'));
         const emailTo = [...new Set([...base.filter((e) => getsEmail(e, 'events') && !(r.key === '1d' && crewSet.has(e))), ...guestTo, ...askers])];
@@ -1170,7 +1170,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
           const base = real((att || []).map((x) => x.email)).filter((e) => !answered.has(e));
           const body = `Thanks for coming to ${ev.title}! We'd love to hear what you thought. The survey is one star rating and an optional comment, it earns you 2 leaderboard points, and you can answer anonymously. It's open for 7 days.`;
           jobs.push({ ev, kind: 'survey', subject: `How was ${ev.title}?`, emailTo: base.filter((e) => getsEmail(e, 'surveys')), pushTo: base.filter((e) => getsPush(e, 'surveys')),
-            html: (g) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 12px">${escHtml(body)}</p><p style="margin:0 0 12px">Event: <a href="${escHtml(link)}" style="color:#1f4d2e">${escHtml(ev.title)}</a></p>`, { label: 'Take the 1-minute survey', url: `${site}/#account` }, footer),
+            html: (g) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 12px">${escHtml(body)}</p><p style="margin:0 0 12px">Event: <a href="${escHtml(link)}" style="color:#185C33">${escHtml(ev.title)}</a></p>`, { label: 'Take the 1-minute survey', url: `${site}/#account` }, footer),
             text: (g) => `${g}\n\n${body}\n\nEvent: ${link}\nTake the survey: ${site}/#account`,
             push: { title: `How was ${ev.title}?`, body: 'Take the 1-minute survey for 2 leaderboard points.', url: `${site}/#account` } });
         }

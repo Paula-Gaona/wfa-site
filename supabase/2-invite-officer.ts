@@ -27,15 +27,15 @@ const BRANCHES = ['', 'communications', 'operations', 'financial_applications'];
 
 const escHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 // Email builder formatting: **bold**, *italic*, "- " bullets, "## " headings, links. Same rules as the site.
-const MD_COLORS: Record<string, string> = { green: '#275D38', gold: '#8F6E22', gray: '#5E6B60' };
+const MD_COLORS: Record<string, string> = { green: '#185C33', gold: '#8F6E22', gray: '#595959' };
 function mdInline(s: string) {
   // [text](link) is set aside first, so the plain-link step below doesn't touch it.
   const links: string[] = [];
   return escHtml(s).replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_, t, u) => { links.push(u); return '\u0001' + (links.length - 1) + '\u0002' + t + '\u0003'; })
     .replace(/\{(green|gold|gray):(.+?)\}/g, (_, c, t) => '<span style="color:' + MD_COLORS[c] + '">' + t + '</span>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<em>$2</em>')
-    .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#275D38">$1</a>')
-    .replace(/\u0001(\d+)\u0002/g, (_, i) => '<a href="' + links[+i] + '" style="color:#275D38">').replace(/\u0003/g, '</a>');
+    .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#185C33">$1</a>')
+    .replace(/\u0001(\d+)\u0002/g, (_, i) => '<a href="' + links[+i] + '" style="color:#185C33">').replace(/\u0003/g, '</a>');
 }
 // Lines starting with "> " are indented (used for event descriptions). Lines starting with "| " get a gold line beside them (signatures).
 function mdToHtml(src: string) {
@@ -45,7 +45,7 @@ function mdToHtml(src: string) {
     if (g && g.q === q) g.lines.push(line); else groups.push({ q, lines: [line] });
   }
   return groups.map((g) => g.q === 'q' ? '<div style="margin:0 0 6px 24px">' + mdBlock(g.lines, true) + '</div>'
-    : g.q === 's' ? '<div style="margin:0 0 6px;padding:2px 0 2px 12px;border-left:3px solid #B8923A">' + mdBlock(g.lines, true) + '</div>' : mdBlock(g.lines)).join('');
+    : g.q === 's' ? '<div style="margin:0 0 6px;padding:2px 0 2px 12px;border-left:3px solid #D2AC5F">' + mdBlock(g.lines, true) + '</div>' : mdBlock(g.lines)).join('');
 }
 // "#"/"##" = section heading, "###" = event title (extra space above so events stand apart).
 // tight = indented text such as event descriptions, with less space between its paragraphs.
@@ -59,7 +59,7 @@ function mdBlock(lines: string[], tight = false) {
     else if (b) { flushP(); (list = list || []).push('<li style="margin:0 0 2px">' + mdInline(b[1]) + '</li>'); }
     else if (h) { flushP(); flushL(); out.push(h[1] === '###'
       ? '<p style="margin:32px 0 6px;font-size:16px;font-weight:bold">' + mdInline(h[2]) + '</p>'
-      : '<p style="margin:18px 0 8px;font-size:17px;font-weight:bold;color:#275D38">' + mdInline(h[2]) + '</p>'); }
+      : '<p style="margin:18px 0 8px;font-size:17px;font-weight:bold;color:#185C33">' + mdInline(h[2]) + '</p>'); }
     else if (!line.trim()) { flushP(); flushL(); }
     else { flushL(); para.push(mdInline(line)); }
   }
@@ -69,10 +69,10 @@ function mdBlock(lines: string[], tight = false) {
 function htmlEmail(text: string, button?: { label: string; url: string }, bodyHtml?: string) {
   const body = bodyHtml ?? escHtml(text).replace(/\n/g, '<br>');
   const btn = button
-    ? `<p style="margin:24px 0"><a href="${escHtml(button.url)}" style="background:#275D38;color:#ffffff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block">${escHtml(button.label)}</a></p>`
+    ? `<p style="margin:24px 0"><a href="${escHtml(button.url)}" style="background:#185C33;color:#ffffff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block">${escHtml(button.label)}</a></p>`
     : '';
   return `<div style="font-family:Arial,Helvetica,sans-serif;width:100%;color:#0f1511">
-  <div style="background:#275D38;color:#ffffff;padding:14px 20px;font-weight:bold;letter-spacing:.04em;text-align:center">WOLVERINE FINANCE ASSOCIATION</div>
+  <div style="background:#185C33;color:#ffffff;padding:14px 20px;font-weight:bold;text-align:center">Wolverine Finance Association</div>
   <div style="padding:20px;font-size:15px;line-height:1.55">${body}${btn}</div>
   <div style="padding:0 20px 20px;font-size:12px;color:#56655a">Wolverine Finance Association &middot; Utah Valley University</div>
 </div>`;
