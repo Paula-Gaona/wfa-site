@@ -7849,6 +7849,7 @@ function guideNewModal(type){
   const panel = type === 'panel', ws = type === 'workshop';
   showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3 style="margin:0">Start a ${panel ? 'panel' : ws ? 'workshop' : 'guest speaker event'}</h3>
       <div class="hint">This makes a draft that only officers can see, and a checklist with due dates for the officer in charge. Everything can be changed later.</div></div>
+    <div class="notice" style="margin:0">Is another organization hosting it? <button type="button" class="linklike" data-act="gn-hosted" data-type="${type}">Skip the guide and just post it</button></div>
     <label>Working title<input id="gn-title" maxlength="120" placeholder="${panel ? 'Careers in Finance Panel' : ws ? 'Ratio Analysis using Bloomberg' : 'Lunch with a guest speaker'}"></label>
     ${ws ? `<label>Kind<select id="gn-kind"><option value="lab">Lab workshop (Bloomberg, Excel)</option><option value="soft">Soft skills (networking, interviewing)</option></select></label>` : ''}
     <div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1 1 10rem">Target date<input id="gn-date" type="date" min="${todayIso()}"></label><label style="flex:1 1 8rem">Start time<input id="gn-start" type="time" value="${panel || ws ? '16:00' : '11:30'}"></label>
@@ -7918,7 +7919,7 @@ function designSection(e){
 // Starting an event: the kind decides where it begins.
 const START_KINDS = [['guest_speaker', 'Guest speaker', 'Starts from its guide, with a checklist for the officer in charge'], ['panel', 'Panel', 'Three or more guests. Starts from its guide'],
   ['workshop', 'Workshop', 'Starts from its guide'], ['social', 'Social', ''], ['career_fair', 'Career fair', ''], ['case_competition', 'Case competition', ''], ['excursion', 'Excursion', 'We’re taking members somewhere'],
-  ['hosted', 'Hosted by someone else', 'We’re only posting it: no planning steps, check-in, or points']];
+  ['hosted', 'Hosted by someone else', 'We’re only posting it, so there’s no guide or checklist']];
 /* ---------- Flyer maker: the standard WFA flyer, drawn in the browser from the event's details ---------- */
 // Five versions of one design (see "UVU design standards" on the guide). Sizes below are in design units; each is scaled up to its real pixels.
 const FLY = { G: '#185C33', GOLD: '#D2AC5F', WARM: '#F2F0EB', INK: '#1a1a1a', LABEL: '#4a4a4a', LINE: '#dddddd', HAZE: '#C4D6C1', LOGO_R: 648.206 / 562.563 };
@@ -8223,7 +8224,7 @@ function myRunning(){
 function runningBanner(){
   return myRunning().map(e => { const open = db.tasks.filter(t => t.eventId === e.id && !t.done && t.who === session).sort((a, b) => String(a.due).localeCompare(String(b.due))), nx = open[0], late = nx && nx.due < todayIso();
     return `<div class="notice row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><strong>You’re running ${esc(e.title)}</strong> · ${fmtDay(e.date)}${e.draft ? ' · draft' : ''}${nx ? `<br><span class="hint">Next: ${esc(nx.title)} · ${late ? '<strong>overdue</strong>, was due ' : 'due '}${fmtDay(nx.due)}</span>` : ''}</span>
-      <button class="btn small" data-act="run-go" data-id="${e.id}">${GUIDE_CATS.includes(e.cat) ? 'Open its guide' : 'Open its checklist'}</button></div>`; }).join('');
+      <button class="btn small" data-act="run-go" data-id="${e.id}">${GUIDE_CATS.includes(e.cat) && !hostedElsewhere(e) ? 'Open its guide' : 'Open its checklist'}</button></div>`; }).join('');
 }
 // Before an event goes to a president: what members will see, and who it's going to.
 function postPreviewModal(id){
@@ -8269,6 +8270,15 @@ function startGuide(c, pre){
   if (route() !== 'officer') location.hash = 'officer/guide'; else { history.pushState(null, '', ui._hash = '#officer/guide'); render(); }
   window.scrollTo(0, 0); guideNewModal(c);
   Object.entries(pre || {}).forEach(([k, v]) => { const el = document.getElementById(k); if (el && v) el.value = v; });
+}
+// Someone else's event: straight to the event form with "Hosted by another organization" on. No guide or checklist.
+function startHosted(c, pre){
+  closeModal(); ui.officerTab = 'events'; ui.editEvent = null; ui.guestForm = null; ui.rq = null; ui.evNewCat = c || 'other'; ui.ctLink = null;
+  if (route() !== 'officer') location.hash = 'officer'; else render();
+  window.scrollTo(0, 0);
+  setTimeout(() => { const box = document.getElementById('ev-host-on'); if (box && !box.checked){ box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); }
+    Object.entries(pre || {}).forEach(([k, v]) => { const el = document.getElementById(k); if (el && v){ el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } });
+    toast(c ? 'Add who’s hosting it and how people sign up.' : 'Pick the type, then add who’s hosting it and how people sign up.'); }, 80);
 }
 function startPickModal(){
   showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3 style="margin:0">Start an event</h3><div class="hint">What kind of event is it?</div></div>
@@ -8334,7 +8344,7 @@ function wsBox(e){
 }
 function guideBody(){
   const today = todayIso();
-  const all = db.events.filter(x => GUIDE_CATS.includes(x.cat) && shiftDay(x.date, 14) >= today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const all = db.events.filter(x => GUIDE_CATS.includes(x.cat) && !hostedElsewhere(x) && shiftDay(x.date, 14) >= today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const picked = all.find(x => x.id === ui.guideEv), type = picked ? picked.cat : (GUIDE_CATS.includes(ui.guideType) ? ui.guideType : 'guest_speaker'), isPanel = type === 'panel', isWs = type === 'workshop';
   const evs = all.filter(x => x.cat === type);
   const e = ui.guideEv === '' ? null : (picked || evs.find(x => !isPast(x)) || evs[0] || null);
@@ -9201,7 +9211,7 @@ function eventInner(id, page){
     ${!session && !isCase(e) && takesRsvps(e) && !hasStarted(e) && !e.draft ? (e.membersOnly ? (uvidRsvpDone(e.id) ? uvidRsvpNote(e.id) : uvidRsvp(e) + membersOnlyNote(e, 'RSVP')) : guestRsvpBox(e)) : ''}
     ${volunteerBox(e)}
     ${e.qaEnabled && !isPast(e) && !e.draft ? (qaOpen(e) ? qaBox(e) : `<div class="panel"><span class="muted">Questions for the ${(e.speakers || []).length > 1 ? 'guests' : 'speaker'} open when RSVPs do.</span></div>`) : ''}
-    <div class="row">${action}${can('officer') ? `<span style="margin-left:auto;gap:6px" class="row">${GUIDE_CATS.includes(e.cat) ? `<button class="btn ghost small" data-act="run-go" data-id="${id}">Event guide</button>` : db.tasks.some(t => t.eventId === id) ? `<button class="btn ghost small" data-act="run-go" data-id="${id}">Checklist</button>` : ''}<button class="btn ghost small" data-act="edit-event" data-id="${id}">Edit event</button></span>` : ''}</div>
+    <div class="row">${action}${can('officer') ? `<span style="margin-left:auto;gap:6px" class="row">${GUIDE_CATS.includes(e.cat) && !hostedElsewhere(e) ? `<button class="btn ghost small" data-act="run-go" data-id="${id}">Event guide</button>` : db.tasks.some(t => t.eventId === id) ? `<button class="btn ghost small" data-act="run-go" data-id="${id}">Checklist</button>` : ''}<button class="btn ghost small" data-act="edit-event" data-id="${id}">Edit event</button></span>` : ''}</div>
     ${can('officer') ? linkClicksNote(e) : ''}
     ${codeBox}
     ${soonBox}
@@ -11455,7 +11465,7 @@ document.addEventListener('click', async ev => {
       break; }
     case 'post-preview': postPreviewModal(id); break;
     case 'run-go': { const ev = evById(id); if (!ev) break; closeModal();
-      if (GUIDE_CATS.includes(ev.cat)){ ui.officerTab = 'guide'; ui.guideType = ev.cat; ui.guideEv = id; location.hash = 'officer/guide'; }
+      if (GUIDE_CATS.includes(ev.cat) && !hostedElsewhere(ev)){ ui.officerTab = 'guide'; ui.guideType = ev.cat; ui.guideEv = id; location.hash = 'officer/guide'; }
       else { ui.planEv = id; ui.officerTab = 'plan'; location.hash = 'officer/plan'; }
       render(); window.scrollTo(0, 0); break; }
     case 'gr-go': { const el = document.getElementById('guide-roles'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
@@ -11504,10 +11514,10 @@ document.addEventListener('click', async ev => {
       break; }
     case 'start-pick': startPickModal(); break;
     case 'start-type': { const c = t.dataset.cat; closeModal();
+      if (c === 'hosted'){ startHosted(''); break; }
       if (GUIDE_CATS.includes(c)){ startGuide(c); break; }
-      ui.officerTab = 'events'; ui.editEvent = null; ui.guestForm = null; ui.rq = null; ui.evNewCat = c === 'hosted' ? 'other' : c; ui.ctLink = null;
+      ui.officerTab = 'events'; ui.editEvent = null; ui.guestForm = null; ui.rq = null; ui.evNewCat = c; ui.ctLink = null;
       if (route() !== 'officer') location.hash = 'officer'; else render(); window.scrollTo(0, 0);
-      if (c === 'hosted') setTimeout(() => { const box = document.getElementById('ev-host-on'); if (box && !box.checked){ box.checked = true; box.dispatchEvent(new Event('change')); } toast('Add who’s hosting it and their registration link, then post it.'); }, 80);
       break; }
     case 'vol-join': case 'vol-cancel': case 'vol-mark': case 'vol-forgive': {
       const a = t.dataset.act, e = evById(id); let res = '';
@@ -11520,6 +11530,8 @@ document.addEventListener('click', async ev => {
         if (a === 'vol-forgive') await logChange('Lifted a volunteering block from “' + (e ? e.title : '') + '”');
       }, () => a === 'vol-join' ? 'You’re volunteering. Thank you!' : a === 'vol-cancel' ? (res === 'ok:late' ? 'Spot given up. Volunteering is paused for you until next semester.' : 'Spot given up') : a === 'vol-mark' ? (t.dataset.did === '1' ? 'Confirmed. Their bonus points are added.' : 'Marked as a no-show') : 'Block lifted');
       if (done && e && route() === 'event') refreshEvent(id); break; }
+    case 'gn-hosted': { const g = k => (document.getElementById(k) || {}).value || '';
+      startHosted(t.dataset.type, { 'ev-title': g('gn-title'), 'ev-date': g('gn-date'), 'ev-start': g('gn-start') }); break; }
     case 'guide-new': guideNewModal(GUIDE_CATS.includes(t.dataset.type) ? t.dataset.type : 'guest_speaker'); break;
     case 'plan-shift': closeModal(); await shiftPlan(id, +t.dataset.d); break;
     case 'gn-go': { const type = GUIDE_CATS.includes(t.dataset.type) ? t.dataset.type : 'guest_speaker', panel = type === 'panel', ws = type === 'workshop', val = k => String((document.getElementById(k) || {}).value || '').trim(), errEl = document.getElementById('gn-err');
@@ -12001,7 +12013,7 @@ document.addEventListener('change', async e => {
   if (id === 'ev-cat'){
     // A new guest speaker or panel starts from its guide, not this form. What's already typed comes along.
     const c = e.target.value, val = k => (document.getElementById(k) || {}).value || '';
-    if (!ui.editEvent && !ui.ctLink && GUIDE_CATS.includes(c)){ startGuide(c, { 'gn-title': val('ev-title'), 'gn-date': val('ev-date') >= todayIso() ? val('ev-date') : '', 'gn-start': val('ev-start') }); toast((c === 'panel' ? 'Panels' : c === 'workshop' ? 'Workshops' : 'Guest speakers') + ' start from their guide.'); return; }
+    if (!ui.editEvent && !ui.ctLink && GUIDE_CATS.includes(c) && !(document.getElementById('ev-host-on') || {}).checked){ startGuide(c, { 'gn-title': val('ev-title'), 'gn-date': val('ev-date') >= todayIso() ? val('ev-date') : '', 'gn-start': val('ev-start') }); toast((c === 'panel' ? 'Panels' : c === 'workshop' ? 'Workshops' : 'Guest speakers') + ' start from their guide.'); return; }
     syncCaseBox();
   }
   if (e.target.classList && e.target.classList.contains('ct-own')){
