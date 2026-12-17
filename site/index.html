@@ -843,8 +843,23 @@ const db = { settings:{ semester:'', dues:0 }, adminEmails:[], officerEmails:[],
 // Speed: who you are is remembered for five minutes, and three big, rarely-changing lists for one, so the reload after every
 // click isn't waiting on them. A fresh page load, signing in or out, or opening a page about those lists always fetches them.
 let roleCache = null; const loadHeavy = { at: 0, who: null, data: {} };
-async function load(){
-  const { data: { session: s } } = await sb.auth.getSession();
+// Opening the site: everything the main pages need comes first, so they show right away. These lists (officer tools, jobs,
+// resources, and so on) come right after, and the pages that need them say they're loading until then.
+const LOAD_LATER = new Set(['archive', 'jobs', 'firms', 'programs', 'svRemLog', 'lbHistory', 'lbPlan', 'awards', 'savedJobs', 'ruleAwards', 'ruleEarners', 'emailStats', 'emailDrafts',
+  'pending', 'questions', 'fairReg', 'fairFirms', 'fairShown', 'contacts', 'pevents', 'resources', 'timeline', 'mres', 'surveyResults', 'surveyPending', 'guests', 'guestRsvps', 'evQuestions',
+  'eventRoles', 'eventGuides', 'spkPages', 'volLog', 'headcount', 'visits', 'leads', 'sections', 'vtpl', 'linkClicks', 'rolePresets', 'caseBoard', 'ruleChats', 'autoLog', 'jobDigests', 'caseNotes',
+  'memberPts', 'codes', 'tasks', 'schedulers', 'requests', 'guestReqs', 'log', 'avail']);
+const EARLY_PAGES = new Set(['home', 'calendar', 'officers', 'about']);
+let loadNo = 0, partLoaded = false;   // partLoaded: the main pages are up and the rest is still coming
+// The sign-in check has no time limit of its own, so a stalled one would leave the site on its loading screen for good.
+function signInCheck(){
+  let timer;
+  return Promise.race([sb.auth.getSession(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('The sign-in check took too long.')), 12000); })]).finally(() => clearTimeout(timer));
+}
+// early: called once the basics are in (only when the site first opens). Without it, everything loads together.
+async function load(early){
+  const no = ++loadNo;
+  const { data: { session: s } } = await signInCheck();
   authUser = s ? s.user : null;
   session = authUser ? authUser.email.toLowerCase() : null;
   const who0 = s ? s.user.email.toLowerCase() : null, rc = roleCache && roleCache.who === who0 && Date.now() - roleCache.at < 300000 ? roleCache : null;
@@ -954,14 +969,25 @@ async function load(){
   };
   const HEAVY = ['jobs', 'firms', 'log'], heavyOk = loadHeavy.at && Date.now() - loadHeavy.at < 60000 && loadHeavy.who === session && !/job|firm|log/i.test(location.hash);
   if (heavyOk) HEAVY.forEach(k => { if (reqs[k]) reqs[k] = Promise.resolve({ data: loadHeavy.data[k] }); });
-  const keys = Object.keys(reqs);
-  const res = await Promise.all(keys.map(k => reqs[k] || Promise.resolve({ data:null })));
+  const keys = Object.keys(reqs), got = {};
+  const fetchKeys = async ks => { (await Promise.all(ks.map(k => reqs[k] || Promise.resolve({ data:null })))).forEach((x, i) => { got[ks[i]] = x; }); };
+  if (early){
+    await fetchKeys(keys.filter(k => !LOAD_LATER.has(k)));
+    if (no === loadNo){ await putData(Object.fromEntries(keys.map(k => [k, got[k] ? got[k].data : null]))); partLoaded = true; early(); }
+    await fetchKeys(keys.filter(k => LOAD_LATER.has(k)));
+    if (no !== loadNo) return;   // something saved meanwhile and everything is loading again: that copy is newer
+  } else await fetchKeys(keys);
+  const res = keys.map(k => got[k]);
   // The remembered sign-in can hide an expired one: if the database says so, forget it and load again the careful way.
   if (rc && res.some(x => x && x.error && (x.error.code === 'PGRST303' || /JWT expired/i.test(x.error.message || '')))){ roleCache = null; return load(); }
   const R = {};
   keys.forEach((k, i) => { if (res[i].error) console.warn(k, res[i].error.message); R[k] = res[i].data; });
   if (!heavyOk){ loadHeavy.at = Date.now(); loadHeavy.who = session; loadHeavy.data = Object.fromEntries(HEAVY.map(k => [k, R[k]])); }
-
+  await putData(R);
+  partLoaded = false;
+}
+// Puts what came back from the database (by name, null for anything not loaded) into db.
+async function putData(R){
   db.settings = { semester: R.settings?.semester || '', dues: Number(R.settings?.dues || 0), about: R.settings?.about || {}, lbSince: R.settings?.lb_since || null, autoEmail: R.settings?.auto_email || null, pushKey: R.settings?.push_public_key || '', lbPrize: R.settings?.lb_prize ?? null, quick: !!R.settings?.quick_scheduling, nlIntro: R.settings?.newsletter_intro || '' };
   db.autoLog = Array.isArray(R.autoLog) ? R.autoLog : [];
   db.jobDigests = Array.isArray(R.jobDigests) ? R.jobDigests : [];   // Monday Job openings emails (98-job-openings-email.sql)
@@ -2639,6 +2665,20 @@ const jobMoreWatch = typeof IntersectionObserver === 'function' ? new Intersecti
   ui.jobShown = (ui.jobShown || JOB_PAGE) + JOB_PAGE; const box = document.getElementById('job-lists'); if (box){ box.innerHTML = jobLists(); jobMoreArm(); } }, { rootMargin: '600px' }) : null;
 function jobMoreArm(){ if (!jobMoreWatch) return; jobMoreWatch.disconnect(); const el = document.getElementById('job-more-auto'); if (el) jobMoreWatch.observe(el); }
 new MutationObserver(() => { const el = document.getElementById('job-more-auto'); if (el && !el.dataset.armed){ el.dataset.armed = '1'; jobMoreArm(); } }).observe(document.documentElement, { childList: true, subtree: true });
+// "New for you": openings from the last 3 days that had uploads, only ones in the person's career interests and kinds of job,
+// best fit first (the same scoring as the full list). At most 2 per company up front; any others go to the end.
+const JOB_NEW_DAYS = 3, JOB_NEW_SHOW = 10;
+function jobNewFor(u, jobs){
+  const day = j => iso(new Date(j.created_at)), days = [...new Set((db.jobs || []).filter(j => j.kind !== 'employer').map(day))].sort().slice(-JOB_NEW_DAYS);
+  if (!days.length) return { list: [], from: '', to: '' };
+  const ints = (u.interests || []).filter(x => x !== NOT_SURE), kinds = u.jobKinds || [], today = todayIso();
+  const fits = jobs.filter(j => day(j) >= days[0] && (!j.closes_on || j.closes_on >= today) && (!ints.length || (j.careers || []).some(c => ints.includes(jobCareerName(c)))) && (!kinds.length || kinds.includes(j.kind)));
+  const fit = new Map(fits.map(j => [j, jobFit(j, u)]));
+  const ranked = fits.filter(j => fit.get(j) > 0).sort((a, b) => fit.get(b) - fit.get(a) || b.created_at.localeCompare(a.created_at) || a.company.localeCompare(b.company));
+  const per = {}, first = [], extra = [];
+  ranked.forEach(j => { const k = j.company.trim().toLowerCase(); per[k] = (per[k] || 0) + 1; (per[k] <= 2 ? first : extra).push(j); });
+  return { list: [...first, ...extra], from: days[0], to: days[days.length - 1] };
+}
 function jobLists(){
   const f = jobFilters(), all = db.jobs || [], off = can('officer'), today = todayIso();
   const isPast = j => !!j.closes_on && j.closes_on < today, inUtah = j => (j.states || []).includes('UT');
@@ -2653,13 +2693,20 @@ function jobLists(){
   const mu = session ? me() : null, canMatch = !!(mu && mu.id && ((mu.interests || []).length || (mu.jobKinds || []).length || (mu.jobPlaces || []).length || (mu.jobFocus && mu.jobFocus !== 'both')));
   const matching = canMatch && ui.jobMatch !== false, fit = matching ? new Map(jobs.map(j => [j, jobFit(j, mu)])) : null;
   if (matching) jobs.sort((a, b) => isPast(a) - isPast(b) || fit.get(b) - fit.get(a));
+  // New for you goes on top, unless the person is searching, filtering, looking at saved jobs, or switched matching off.
+  const fresh3 = matching && !filtered && !onlySaved ? jobNewFor(mu, jobs) : { list: [] }, newShown = ui.jobNewAll ? fresh3.list : fresh3.list.slice(0, JOB_NEW_SHOW);
+  if (newShown.length){ const up = new Set(newShown); for (let i = jobs.length - 1; i >= 0; i--) if (up.has(jobs[i])) jobs.splice(i, 1); }   // not listed twice
   const employers = JOB_EMPLOYERS ? all.filter(j => j.kind === 'employer' && inCareer(j) && inSearch(j)).sort((a, b) => a.company.localeCompare(b.company)) : [];
   const empLong = employers.length > JOB_EMP_MAX && !words.length;   // a search shows every match
   return `${employers.length ? `<section class="stack" style="gap:10px"><div class="section-head"><h2>Employers hiring year-round</h2></div>
       <p class="hint" style="margin:0">These firms recruit all year, so check their careers pages directly.</p>
       <div class="job-emp-grid${empLong && !ui.jobEmpAll ? ' short' : ''}">${employers.map(jobRow).join('')}</div>
       ${empLong ? `<div><button class="btn ghost small" data-act="job-emp-toggle">${ui.jobEmpAll ? 'Show fewer employers' : `Show all ${employers.length} employers`}</button></div>` : ''}</section>` : ''}
-    <section class="stack" style="gap:10px"><div class="section-head"><h2>Openings</h2><span class="muted">${jobs.length} ${jobs.length === 1 ? 'listing' : 'listings'}${filtered ? ' · <button class="btn ghost small" data-act="job-clear">Clear filters</button>' : ''}</span></div>
+    ${newShown.length ? `<section class="stack" id="job-new" style="gap:10px"><div class="section-head"><h2>New for you</h2><span class="muted">${fresh3.list.length} ${fresh3.list.length === 1 ? 'match' : 'matches'}</span></div>
+      <p class="hint" style="margin:0">Posted ${fresh3.from === fresh3.to ? fmtDay(fresh3.to) : `${fmtDay(fresh3.from)} to ${fmtDay(fresh3.to)}`}, and picked from your career interests and job preferences. Best matches first.</p>
+      ${newShown.map(jobRow).join('')}
+      ${fresh3.list.length > JOB_NEW_SHOW ? `<div><button class="btn ghost small" data-act="job-new-more">${ui.jobNewAll ? 'Show fewer' : `Show all ${fresh3.list.length} new matches`}</button></div>` : ''}</section>` : ''}
+    <section class="stack" style="gap:10px"><div class="section-head"><h2>${newShown.length ? 'More openings' : 'Openings'}</h2><span class="muted">${jobs.length} ${jobs.length === 1 ? 'listing' : 'listings'}${filtered ? ' · <button class="btn ghost small" data-act="job-clear">Clear filters</button>' : ''}</span></div>
       ${canMatch ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="hint">${matching ? 'Openings that fit your preferences are listed first.' : 'Listed newest first.'}</span><button class="btn ghost small" data-act="job-match-toggle">${matching ? 'Show newest first instead' : 'Show my matches first'}</button></div>` : ''}
       ${session ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ${onlySaved ? '' : 'ghost '}small" data-act="job-saved-toggle" aria-pressed="${onlySaved}">★ My saved jobs (${nSaved})</button>${onlySaved ? '<button class="btn ghost small" data-act="job-saved-toggle">Show all openings</button><span class="hint">Only you can see what you’ve saved.</span>' : ''}</div>` : ''}
       ${jobs.slice(0, ui.jobShown || JOB_PAGE).map(jobRow).join('') || `<div class="empty">${onlySaved ? (nSaved ? 'None of your saved jobs match these filters.' : 'Nothing saved yet. Open a listing and choose Save to keep it here.') : filtered ? 'No openings match right now.' : 'No openings posted yet. Check back soon.'}</div>`}
@@ -10711,12 +10758,12 @@ function render(){
   syncTabHash(r);
   renderChrome(r);
   const app = document.getElementById('app'), side = app.querySelector('.off-side'), sideAt = side ? side.scrollTop : 0;
-  app.innerHTML = officerShell(VIEWS[r](), r);
+  app.innerHTML = partLoaded && !EARLY_PAGES.has(r) && r !== 'setup' ? '<div class="view"><p class="muted" role="status">Loading this page…</p></div>' : officerShell(VIEWS[r](), r);
   app.classList.toggle('with-side', !!app.querySelector('.off-side'));   // the sidebar sits at the left edge of the screen
   if (sideAt && app.querySelector('.off-side')) app.querySelector('.off-side').scrollTop = sideAt;
   requestAnimationFrame(markLongBios);   // officer cards: show 'See more' on bios that are cut off
   addPasswordToggles(); syncCaseBox(); afterChatRender(); updateTabBadge();
-  if (!ui.welcomed){ ui.welcomed = true; setTimeout(maybeWelcome, 800); }
+  if (!ui.welcomed && !partLoaded){ ui.welcomed = true; setTimeout(maybeWelcome, 800); }
 }
 // The event form's team settings show whenever the type is Case competition, however the type got set.
 function syncCaseBox(){
@@ -11403,6 +11450,7 @@ document.addEventListener('click', async ev => {
       if (r.error && !(on && r.error.code === '23505')){ if (on) S.delete(id); else S.add(id); draw(); toast(/saved_jobs/.test(r.error.message || '') ? 'Saving jobs isn’t switched on yet.' : 'That didn’t save. Try again.'); }
       else toast(on ? 'Saved to My saved jobs' : 'Removed from your saved jobs');
       break; }
+    case 'job-new-more': { ui.jobNewAll = !ui.jobNewAll; const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); break; }
     case 'job-match-toggle': { ui.jobMatch = ui.jobMatch === false; ui.jobShown = JOB_PAGE; const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); break; }
     case 'job-more': { ui.jobShown = (ui.jobShown || JOB_PAGE) + JOB_PAGE; const box = document.getElementById('job-lists'); if (box) box.innerHTML = jobLists(); break; }
     case 'cal-day': { const d = t.dataset.d, evs = visibleEvents().filter(e => e.date === d && ui.catsOn.has(e.cat)).sort((a, b) => a.start.localeCompare(b.start)), vis = myVisits().filter(x => x.date === d);
@@ -13557,13 +13605,18 @@ sb.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY'){ ui.reco
   // empty or like an error page (search engines treat that as a missing page).
   const bootMsg = html => { const b = document.getElementById('boot-msg'); if (b) b.innerHTML = html; };
   const slow = setTimeout(() => { if (!loaded) bootMsg('Still loading events and announcements. This can take a moment.' + retryBtn); }, 12000);
-  try { await load(); }
-  catch(e){ clearTimeout(slow); console.error(e); bootMsg('Events and announcements didn’t load just now.' + retryBtn); return; }
-  clearTimeout(slow);
+  const hashFix = () => { if (/access_token|error_description/.test(initialHash)) history.replaceState(null, '', location.pathname + (expired ? '#signin' : '#home')); };
   const expired = m && /otp_expired|expired|invalid/i.test(initialHash) && !ui.recovery;
-  if (/access_token|error_description/.test(initialHash)) history.replaceState(null, '', location.pathname + (expired ? '#signin' : '#home'));
   if (expired) ui.notice = 'That confirmation link expired or was already used. Enter your email below and click “Send a new one” to get a fresh link. If you already confirmed, just sign in.';
-  loaded = true; render();
+  try { await load(() => { clearTimeout(slow); hashFix(); loaded = true; render(); }); }
+  catch(e){
+    clearTimeout(slow); console.error(e);
+    if (loaded) toast('Some of the site didn’t load. It will try again in a minute, or you can refresh the page.');
+    else bootMsg('Events and announcements didn’t load just now.' + retryBtn);
+    return;
+  }
+  clearTimeout(slow); loaded = true;
+  if (ui.dirtyForm) renderChrome(route()); else redrawKeep();   // the rest is in: redraw, keeping the scroll position
   if (m && !expired) toast(decodeURIComponent(m[1].replace(/\+/g, ' ')));
 })();
 </script>
