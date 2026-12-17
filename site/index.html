@@ -3491,8 +3491,8 @@ function spkModal(evId, pid){
   showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3 style="margin:0">${esc(i.name || gpName(p))}</h3><div class="hint">${esc(e.title)} · updated ${fmtStamp(x.filled_at)}</div></div>
     ${x.headshot_path ? `<div class="row" style="gap:12px;align-items:center"><img id="spk-img" alt="Their headshot" style="width:110px;height:110px;object-fit:cover;object-position:50% 25%;border-radius:50%;background:var(--line)"><button class="btn ghost small" data-act="spk-file" data-id="${esc(x.headshot_path)}">Open the full headshot</button></div>` : ''}
     <dl class="facts">${row('Name', esc(i.name))}${row('Title', esc(i.title))}${row('Company', esc(i.company))}${row('Bio', esc(i.bio))}${x.headshot_path ? '' : row('Headshot', '')}
-      ${row('LinkedIn', link(i.linkedin))}${row('Show a LinkedIn QR code', YN[i.linkedin_ok])}${row('Dietary and accommodations', esc(i.needs) || (i.needs_none ? 'None' : ''))}
-      ${row('Photos okay', YN[i.photos])}${row('Recording okay', YN[i.record])}${e.cat === 'panel' ? '' : row('Topic', esc(i.topic)) + row('Slides', x.slides_path ? `<button class="btn ghost small" data-act="spk-file" data-id="${esc(x.slides_path)}">Open ${esc(x.slides_name)}</button>` : link(i.slides_link) || (i.slides_none ? 'Not using slides' : '')) + row('Needs in the room', esc(i.room) || 'Nothing listed')}</dl>
+      ${row('LinkedIn', link(i.linkedin))}${row(e.virtual ? 'Share their LinkedIn in the chat' : 'Show a LinkedIn QR code', YN[i.linkedin_ok])}${row(e.virtual ? 'Accommodations' : 'Dietary and accommodations', esc(i.needs) || (i.needs_none ? 'None' : ''))}
+      ${row(e.virtual ? 'Screenshots okay' : 'Photos okay', YN[i.photos])}${row('Recording okay', YN[i.record])}${e.cat === 'panel' ? '' : row('Topic', esc(i.topic)) + row('Slides', x.slides_path ? `<button class="btn ghost small" data-act="spk-file" data-id="${esc(x.slides_path)}">Open ${esc(x.slides_name)}</button>` : link(i.slides_link) || (i.slides_none ? 'Not using slides' : '')) + row(e.virtual ? 'Needs on the call' : 'Needs in the room', esc(i.room) || 'Nothing listed')}</dl>
     <div class="panel stack" style="gap:8px;padding:12px 14px">${on ? '<div><span class="tag ok">On the event page</span></div>' : `<div><button class="btn small" data-act="spk-show" data-id="${evId}" data-pid="${pid}">${x.shown ? 'Show the changes on the event page' : 'Use on the event page'}</button></div>`}
       <span class="hint">${on ? 'The event page has their latest name, title, company, bio, and headshot.' : `This puts their name, title, company, bio, and headshot on the event page, and updates the guide’s list to match.${e.draft ? ' People see it once the event is posted.' : ' The event is posted, so it shows right away.'}`} Everything else stays with officers.</span></div></div>`);
   if (x.headshot_path) sb.storage.from('speaker-files').createSignedUrl(x.headshot_path, 600).then(r => { const im = document.getElementById('spk-img'); if (im && r.data) im.src = r.data.signedUrl; }, () => {});
@@ -3539,7 +3539,7 @@ function spkPreview(evId, pid){
   const e = evById(evId); if (!can('officer') || !hasSpkPage(e)) return null;
   const g = guideOf(evId), people = guidePeople(evId), ok = people.filter(p => p.status === 'confirmed'), p = people.find(q => q.id === pid) || {}, at = ok.indexOf(p), own = (pid && spkPage(evId, pid)) || {}, nm = gpName(p).toLowerCase(), lead = g.lead || '';
   const qs = shiftDay(e.date, -7) > todayIso() ? [] : (db.evQuestions || []).filter(q => q.event_id === evId && q.starred && (ok.length < 2 || !(q.speakers || []).length || q.speakers.some(n => String(n).trim().toLowerCase() === nm))).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(q => q.question);
-  return { title: e.title, date: e.date, start: e.start, end: e.end, loc: e.loc || 'Room to be announced', cat: e.cat, dress: e.dress, dress_note: e.dressNote, first: p.first || '', name: gpName(p), job: p.title, company: p.company,
+  return { title: e.title, date: e.date, start: e.start, end: e.end, virtual: !!e.virtual, join_url: e.joinUrl || '', loc: e.loc || 'Room to be announced', cat: e.cat, dress: e.dress, dress_note: e.dressNote, first: p.first || '', name: gpName(p), job: p.title, company: p.company,
     topics: g.topics, outline: g.outline, hostqs: g.hostqs, talk: g.talk, target: g.target, sched: g.sched, n: e.cat === 'panel' ? ok.length : guestN(evId), pos: at < 0 ? 0 : at + 1, due: own.due || spkDue(e), info: own.info || {}, headshot: !!own.headshot_path, slides: own.slides_name || '', can_edit: true,
     contact: lead ? { name: userName(lead), email: lead } : null, questions: qs };
 }
@@ -3559,22 +3559,23 @@ function viewSpeaker(){
   if (x === 'down') return page('Guest speakers', 'This page didn’t load', '<p class="muted">Refresh to try again, or reply to the email the link came in.</p>');
   if (!x) return gone;
   const panel = x.cat === 'panel', i = { name: x.name, title: x.job, company: x.company, ...(x.info || {}) }, e = { date: x.date, start: String(x.start || '').slice(0, 5), end: String(x.end || '').slice(0, 5), loc: x.loc, dress: x.dress, dressNote: x.dress_note };
+  e.virtual = x.virtual === true || x.loc === 'Virtual'; const virt = e.virtual;
   const eyebrow = panel ? 'Panelist' : 'Guest speaker', who = x.contact && x.contact.email ? `${esc(x.contact.name || 'Your officer contact')}, <a href="mailto:${esc(x.contact.email)}">${esc(x.contact.email)}</a>` : 'Reply to the email this link came in';
   if (!x.can_edit) return page(eyebrow, esc(x.title), '<div class="panel"><p style="margin:0">This event is over. Thank you for being part of it!</p></div>');
-  const T = panel ? panelTimes(x.target || x.n, x.sched, evDur(e)) : guestTimes(e, x.n, x.sched, x.talk), talk = T.m.talk, due = x.due || '', sdue = spkSlidesDue(x.date, due), by = d => d && d >= todayIso() ? 'by ' + niceDay(d) : 'as soon as you can';
-  const left = [[!i.bio, 'your bio', due], [!x.headshot, 'your headshot', due], [!(i.needs || i.needs_none), 'dietary restrictions or accommodations', due], [!i.linkedin_ok, 'whether we can show your LinkedIn QR code', due], [!i.photos || !i.record, 'whether photos and recording are okay', due],
+  const T = panel ? panelTimes(x.target || x.n, x.sched, evDur(e), virt) : guestTimes(e, x.n, x.sched, x.talk), talk = T.m.talk, due = x.due || '', sdue = spkSlidesDue(x.date, due), by = d => d && d >= todayIso() ? 'by ' + niceDay(d) : 'as soon as you can';
+  const left = [[!i.bio, 'your bio', due], [!x.headshot, 'your headshot', due], [!(i.needs || i.needs_none), virt ? 'any accommodations you need' : 'dietary restrictions or accommodations', due], [!i.linkedin_ok, virt ? 'whether we can share your LinkedIn with students' : 'whether we can show your LinkedIn QR code', due], [!i.photos || !i.record, virt ? 'whether screenshots and recording are okay' : 'whether photos and recording are okay', due],
     ...(panel ? [] : [[!i.topic, 'your topic', due], [!(x.slides || i.slides_link || i.slides_none), 'a first draft of your slides, if you’re using them', sdue]])].filter(n => n[0]);
   const yn = (id, val, label, hint) => `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ''}<select id="${id}"><option value="">Choose…</option><option value="yes" ${val === 'yes' ? 'selected' : ''}>Yes</option><option value="no" ${val === 'no' ? 'selected' : ''}>No</option></select></label>`;
   const fold = (title, md, open) => `<details class="panel spk-fold" data-fold="${title}" ${(ui.spkFolds || {})[token + title] ?? open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL)).replace(/<a href="http/g, '<a target="_blank" rel="noopener" href="http')}</div></details>`;
   const hostQs = panelHostQs(x), outline = panel ? '' : guestOutline(x, talk);
   const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${toBullets(panelTopics(x, talk))}\n\nNo slides are needed.${hostQs.length ? ` Our host will then ask each panelist about:\n${toBullets(hostQs)}` : ''}` : '';
   return page(eyebrow, esc(x.title), `${pv ? `<div class="notice" style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span style="flex:1 1 16rem"><strong>Preview for officers.</strong> This is what ${pv.name ? esc(pv.name) : panel ? 'a panelist' : 'the speaker'} sees${pvWho && (guidePeople(pvEv).find(p => p.id === pvWho) || {}).status === 'confirmed' ? '' : ' once they’re confirmed and you send their link'}. Nothing can be filled in here.</span><button type="button" class="btn ghost small" data-act="guide-open" data-id="${esc(pvEv)}">Back to the guide</button></div>` : ''}<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
-    <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
+    <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${virt ? `Online. ${/^https?:\/\//i.test(x.join_url || '') ? `<a href="${esc(x.join_url)}" target="_blank" rel="noopener">Join the call ↗</a>` : 'We’ll add the link to join here.'}</dd><dt>Join by</dt><dd><strong>${clockAt(e, -V_EARLY)}</strong> <span class="hint">${V_EARLY} minutes early, to test your sound and camera</span>` : esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
       ${dressLine(e) ? `<dt>What to wear</dt><dd>${esc(dressLine(e))}</dd>` : ''}<dt>Questions?</dt><dd>${who}</dd></dl></section>
     ${panel ? fold('What to cover in your talk', cover, true) : fold('What we’d love to hear about', 'These are the main things our students want to hear from you:\n' + toBullets(guestTopics(x)), true)}
     ${(x.questions || []).length ? fold('Questions from students', 'These are the questions students will ask you during the Q&A:\n' + x.questions.map(q => '- ' + String(q).replace(/\s+/g, ' ')).join('\n'), true) : ''}
     ${fold('Schedule', (panel ? panelSched(e, T) : guestSched(e, T)).join('\n'))}
-    ${fold('Parking and arrival', panel ? parkingMd(e, 25, 10) : parkingMd(e, 20, 15))}
+    ${virt ? fold('Joining the call', joinMd(e, x.join_url, '', panel)) : fold('Parking and arrival', panel ? parkingMd(e, 25, 10) : parkingMd(e, 20, 15))}
     ${outline ? fold('Optional outline for your talk', outline) : ''}
     <div class="${left.length ? 'notice' : 'panel'}"><span>${left.length ? `<strong>Still to send:</strong><ul style="margin:4px 0 0;padding-left:1.2rem">${left.map(([, what, d]) => `<li>${what.charAt(0).toUpperCase() + what.slice(1)} <span class="hint">· ${by(d)}</span></li>`).join('')}</ul>` : '<strong>We have everything we need.</strong> You can still change anything below until the event.'}</span></div>
     <form id="f-speaker" data-token="${esc(token)}" novalidate><fieldset class="stack" ${pv ? 'disabled inert' : ''} style="gap:16px;border:0;padding:0;margin:0;min-width:0">
@@ -3584,17 +3585,17 @@ function viewSpeaker(){
         <label>Short bio <span class="hint">Three or four sentences. Our host will also use it to introduce you.</span><textarea id="sp-bio" rows="5" maxlength="1500">${esc(i.bio || '')}</textarea></label>
         <div class="stack" style="gap:8px"><div><strong>Headshot</strong> <span class="hint">JPG or PNG</span></div><div id="sp-head-box" class="stack" style="gap:8px">${spkHeadBox(x)}</div></div></section>
       <section class="panel stack" style="gap:12px"><h3 style="margin:0">A few questions</h3>
-        <label>Dietary restrictions and accommodations <span class="hint">We’ll have food. Only our officers see this.</span><textarea id="sp-needs" rows="2" maxlength="600">${esc(i.needs || '')}</textarea></label>
+        <label>${virt ? 'Accommodations <span class="hint">Like captions. Only our officers see this.</span>' : 'Dietary restrictions and accommodations <span class="hint">We’ll have food. Only our officers see this.</span>'}<textarea id="sp-needs" rows="2" maxlength="600">${esc(i.needs || '')}</textarea></label>
         <label class="check"><input type="checkbox" id="sp-needs-none" ${i.needs_none ? 'checked' : ''}> I don’t have any</label>
-        ${yn('sp-li-ok', i.linkedin_ok, 'Can we show a QR code to your LinkedIn as people arrive?', 'So students can connect with you')}
+        ${yn('sp-li-ok', i.linkedin_ok, virt ? 'Can we share your LinkedIn with students in the chat?' : 'Can we show a QR code to your LinkedIn as people arrive?', 'So students can connect with you')}
         <label id="sp-li-box" ${i.linkedin_ok === 'yes' || i.linkedin ? '' : 'hidden'}>LinkedIn link<input id="sp-li" maxlength="300" placeholder="linkedin.com/in/yourname" value="${esc(i.linkedin || '')}"></label>
-        <div class="grid2">${yn('sp-photos', i.photos, 'Is it okay to take photos?')}${yn('sp-record', i.record, 'Is it okay to record?')}</div></section>
+        <div class="grid2">${yn('sp-photos', i.photos, virt ? 'Is it okay to take screenshots?' : 'Is it okay to take photos?')}${yn('sp-record', i.record, 'Is it okay to record?')}</div></section>
       ${panel ? '' : `<section class="panel stack" style="gap:12px"><h3 style="margin:0">Your talk</h3>
         <label>Topic <span class="hint">A sentence or two</span><textarea id="sp-topic" rows="2" maxlength="600">${esc(i.topic || '')}</textarea></label>
         <div class="stack" style="gap:8px"><div><strong>Slides</strong> <span class="hint">Optional. PDF or PowerPoint, up to 50 MB. A first draft is fine, and you can replace it later.</span></div><div id="sp-deck-box" class="stack" style="gap:8px">${spkDeckBox(x)}</div></div>
         <label>Or a link to your slides<input id="sp-deck-link" maxlength="1000" placeholder="https://" value="${esc(i.slides_link || '')}"></label>
         <label class="check"><input type="checkbox" id="sp-deck-none" ${i.slides_none ? 'checked' : ''}> I’m not using slides</label>
-        <label>Anything you need in the room? <span class="hint">Optional. The room has a screen, a clicker, and microphones.</span><textarea id="sp-room" rows="2" maxlength="600">${esc(i.room || '')}</textarea></label></section>`}
+        <label>${virt ? 'Anything you need on the call? <span class="hint">Optional. Like a video you want to play, or someone to run your slides.</span>' : 'Anything you need in the room? <span class="hint">Optional. The room has a screen, a clicker, and microphones.</span>'}<textarea id="sp-room" rows="2" maxlength="600">${esc(i.room || '')}</textarea></label></section>`}
       <div class="err" id="sp-err"></div>
       <div class="row" style="align-items:center;gap:10px"><button class="btn" type="submit">Save</button>${x.saved ? '<span class="tag ok">Saved</span>' : ''}<span class="hint">You can save what you have now and come back for the rest.</span></div></fieldset></form>`);
 }
@@ -3615,7 +3616,7 @@ async function spkSave(f){
     topic: v('sp-topic'), slides_link: v('sp-deck-link') ? jobUrl(v('sp-deck-link')) : '', slides_none: on('sp-deck-none'), room: v('sp-room') };
   if (!p.name) return say('Add your name.');
   if (v('sp-li') && !p.linkedin) return say('Check the LinkedIn link. It should look like linkedin.com/in/yourname.');
-  if (p.linkedin_ok === 'yes' && !p.linkedin) return say('Add your LinkedIn link so we can make the QR code.');
+  if (p.linkedin_ok === 'yes' && !p.linkedin) return say('Add your LinkedIn link so students can connect with you.');
   if (v('sp-deck-link') && !p.slides_link) return say('Check the link to your slides.');
   if (p.slides_link || files.deck || (files.deck !== '' && x.slides)) p.slides_none = false;
   const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = files.head || files.deck ? 'Uploading…' : 'Saving…';
@@ -5281,6 +5282,10 @@ const GUEST_MAILS = [
   ['thanks', 'Thank-you', 'after the event']
 ];
 const GM_NEEDS = { phone: ['one_week', 'final'], early: ['one_week', 'final'], guide: ['one_week'], talk: ['invite', 'page'] };
+// A virtual event's versions: no parking, food, or guide at the door, and the link to join instead.
+const gmName = (m, e) => e && e.virtual && m[0] === 'one_week' ? '1-week check-in, with the link to join' : m[1];
+const V_ASKS = { slides: '**A first draft of your slides**, if you’re using them, this week, so we have a copy ready in case sharing your screen doesn’t work', needs: '**Any accommodations you need**, like captions', linkedin: '**Whether we may share your LinkedIn profile** with students in the chat, so they can connect with you. If so, please send your profile link' };
+const V_ASK_HAVE = { needs: 'your accommodations', linkedin: 'your answer about sharing your LinkedIn' };
 const hasSpkPage = e => !!e && ['guest_speaker', 'panel'].includes(e.cat);   // events whose guests get their own page
 // What the invitation asks the speaker for: [key, label in the pop-up, thanks for it, the ask if it's still missing]
 const GM_ASKS = [
@@ -5300,7 +5305,10 @@ function talkSplit(T){
 // A guest event's fixed blocks, in minutes: people arrive, the host's introduction, the wrap-up, and networking afterward.
 const GM_ARRIVE = 12, GM_INTRO = 3, GM_WRAP = 5, GM_NETWORK = 30, GM_FIXED = GM_ARRIVE + GM_INTRO + GM_WRAP;
 // A sensible default speech length: what the event has left after the fixed blocks and a 15-minute Q&A, split between the speakers.
-function talkDefault(e, n){ const d = evDur(e) || 60; return Math.min(45, Math.max(10, Math.round((d - GM_FIXED - 15) / Math.max(1, n) / 5) * 5)); }
+function talkDefault(e, n){ const d = evDur(e) || 60; return Math.min(45, Math.max(10, Math.round((d - gmFixed(e) - 15) / Math.max(1, n) / 5) * 5)); }
+// Virtual events: people only need a few minutes to join, and speakers join early for a tech check.
+const V_ARRIVE = 5, V_EARLY = 15, V_TEST = 'You join early, and we test your sound, camera, and slides together';
+const gmArrive = e => e && e.virtual ? V_ARRIVE : GM_ARRIVE, gmFixed = e => gmArrive(e) + GM_INTRO + GM_WRAP;
 // Which email is due, going by how far away the event is.
 function guestMailDue(e){
   if (isPast(e)) return 'thanks';
@@ -5372,8 +5380,11 @@ If you’re willing, we’d like to share your slides or files with members who 
 
 We would be glad to have you back.` };
 }
+// The thank-you: after a virtual event there are no photos or gift, so it leads with what students said and asks about a post.
+const M_SAID = '[Add a specific moment, takeaway, or something students said afterward.]', M_POST = '- We’ll share photos from the event on our LinkedIn and Instagram';
+const V_SAID = 'Here’s some of what students told us afterward:\n\n[Add two or three things students said they learned, without their names.]', V_POST = '- We’d like to thank you in a post on our LinkedIn and tag you. Would that be okay?';
 function panelMailText(key, e, o, c){
-  const g = guideOf(e.id), ok = guidePeople(e.id).filter(p => p.status === 'confirmed'), N = panelPlan(g.target || ok.length).n, T = panelTimes(N, g.sched, evDur(e)), t = T.m.talk, n = NUM_WORDS[N] || N;
+  const g = guideOf(e.id), ok = guidePeople(e.id).filter(p => p.status === 'confirmed'), N = panelPlan(g.target || ok.length).n, T = panelTimes(N, g.sched, evDur(e), e.virtual), t = T.m.talk, n = NUM_WORDS[N] || N;
   const sched = panelSched(e, T).join('\n');
   const parts = toBullets(panelTopics(g, t)), hostQs = toBullets(panelHostQs(g));
   const len = T.total === 120 ? 'Two hours' : T.total === 90 ? 'An hour and a half' : T.total === 60 ? 'One hour' : `${T.total} minutes`;
@@ -5389,7 +5400,7 @@ We serve finance students at every level, from first-years exploring the field t
 - **Date and time:** ${c.when}
 - **Location:** ${c.loc}
 - **Format:** ${anA(t)} ${t}-minute talk from each panelist (no slides needed), then questions from our host and students
-- **Length:** ${len}, with up to ${GM_NETWORK} minutes of networking afterward
+- **Length:** ${len}${c.stay}
 
 ## What we’d love to hear about
 ${toLines(g.topics).length ? toBullets(panelTopics(g, t)) : `- What your field is, and what the day to day looks like
@@ -5402,11 +5413,11 @@ Please reply to let us know if you can join us on this date.` };
 
 Thank you for agreeing to join our panel! We’re excited to have you on ${niceDay(e.date)}.
 
-We made a page for you with the schedule, parking, and what to cover in your talk. It’s also where you can send us what we need:
+We made a page for you with the schedule, ${c.virt ? 'how to join' : 'parking'}, and what to cover in your talk. It’s also where you can send us what we need:
 
 {page_link}
 
-- **{page_due}:** your bio, headshot, and any dietary restrictions or accommodations
+- **{page_due}:** your bio, headshot, and any ${c.virt ? '' : 'dietary restrictions or '}accommodations
 
 You don’t need an account, and you can come back to the page anytime to add or change something. The link is private to you, so please don’t share it.
 
@@ -5423,14 +5434,14 @@ If you have any questions, just reply to this email.` };
 
 {missing}
 
-Next week we’ll send your talk length and speaking position, the questions our host will ask, and parking and arrival instructions.` };
-  if (key === 'one_week') return { subject: 'Your talk, parking, and arrival for {event} on {date}', closing: 'See you soon,', body:
+Next week we’ll send your talk length and speaking position, the questions our host will ask, and ${c.virt ? 'the link to join' : 'parking and arrival instructions'}.` };
+  if (key === 'one_week') return { subject: c.virt ? 'Your talk and link to join {event} on {date}' : 'Your talk, parking, and arrival for {event} on {date}', closing: 'See you soon,', body:
 `Hi {first},
 
 {event} is one week away! Here’s everything you need for the day.
 
 ## Your talk
-Your talk is ${t} minutes, and you’re {position}. To keep things fair to every panelist and leave time for student questions, our timekeeper will hold up a card when you have one minute left and another when time is up. If there’s more you’d like to share, the host questions and Q&A afterward are a good place for it.
+Your talk is ${t} minutes, and you’re {position}. To keep things fair to every panelist and leave time for student questions, our timekeeper will ${c.virt ? 'message you in the chat when you have one minute left and again when time is up' : 'hold up a card when you have one minute left and another when time is up'}. If there’s more you’d like to share, the host questions and Q&A afterward are a good place for it.
 
 We ask each panelist to cover:
 ${parts}
@@ -5447,30 +5458,33 @@ ${hostQs ? `## Host questions
 After the talks, our host will ask each panelist about:
 ${hostQs}
 
-` : ''}${c.park}
+` : ''}${c.virt ? `## Joining the call
+- **When:** ${c.when}
+${c.vJoin}` : c.park}
 
 ## Questions from students
 {questions_week}` };
   if (key === 'final') return { subject: `See you ${c.weekday}: {event}`, closing: 'See you soon,', body:
 `Hi {first},
 
-We’re looking forward to seeing you on ${c.weekday} for {event}. One last check-in:
+We’re looking forward to seeing you ${c.virt ? 'online ' : ''}on ${c.weekday} for {event}. One last check-in:
 
-- **When:** ${c.when}. Please arrive about ${arriveWindow(e, o.a, o.b)}.
-- **Where:** ${c.loc}. Parking and arrival directions are in last week’s email. Once you’ve parked, text your license plate and zone number to **${o.phone}**.
-- **Your talk:** ${t} minutes, and you’re {position}. Our timekeeper will show a card at one minute left and at time.
+${c.virt ? `- **When:** ${c.when}. Please join at ${clockAt(e, -V_EARLY)} so we can test your sound and camera.
+- **Link to join:** ${e.joinUrl}` : `- **When:** ${c.when}. Please arrive about ${arriveWindow(e, o.a, o.b)}.
+- **Where:** ${c.loc}. Parking and arrival directions are in last week’s email. Once you’ve parked, text your license plate and zone number to **${o.phone}**.`}
+- **Your talk:** ${t} minutes, and you’re {position}. Our timekeeper will ${c.virt ? 'message you in the chat' : 'show a card'} at one minute left and at time.
 {questions_final}
-If anything comes up before then, reply to this email or text ${o.phone}.` };
+If ${c.virt ? 'you have trouble joining or ' : ''}anything comes up before then, reply to this email or text ${o.phone}.` };
   return { subject: 'Thank you for joining our panel at {event}', closing: 'With thanks,', body:
 `Hi {first},
 
 Thank you for taking the time to join our panel at {event}. Hearing first-hand what your field is like, and what students should be doing now to get there, is exactly what our members need.
 
-[Add a specific moment, takeaway, or something students said afterward.]
+${c.virt ? V_SAID : M_SAID}
 
 We’d love to stay in touch:
 - Students may reach out to connect with you on LinkedIn
-- We’ll share photos from the event on our LinkedIn and Instagram
+${c.virt ? V_POST : M_POST}
 - If your firm has internships or openings you’d like in front of our members, send them our way. We’ll post them on our job board and send our members an announcement about them, so they don’t get lost among the other listings
 
 Thank you again. We hope to host you again soon.` };
@@ -5488,22 +5502,22 @@ function guestMailModal(id, key){
   const e = evById(id); if (!e) return;
   if (!GUEST_MAILS.some(m => m[0] === key)) key = guestMailDue(e);
   let phone = ''; try { phone = localStorage.getItem('wfa-arrival-phone') || ''; } catch(_){}
-  const panel = e.cat === 'panel', ws = e.cat === 'workshop', n = Math.max(1, guidePeople(id).filter(p => p.status === 'confirmed').length || (e.speakers || []).length);
+  const virt = !!e.virtual && e.cat !== 'workshop', panel = e.cat === 'panel', ws = e.cat === 'workshop', n = Math.max(1, guidePeople(id).filter(p => p.status === 'confirmed').length || (e.speakers || []).length);
   // With two guides, the second one keeps the door, so theirs is the name guests are given.
   const gr = rolesOf(id).filter(r => /guide/i.test(r.name)).flatMap(r => (r.officers || []).filter(Boolean)), early = panel ? 25 : 20;
   const show = k => GM_NEEDS[k].includes(key) ? '' : ' hidden', due = guestMailDue(e);
   showModal(`<div class="modal-in stack" style="gap:14px"><button class="modal-x" data-act="close" aria-label="Close" style="float:right">×</button>
     <div><h3 style="margin:0">${panel ? 'Panelist emails' : ws ? 'Presenter emails' : 'Guest emails'}</h3><div class="hint">${esc(e.title)} · ${fmtDay(e.date)} at ${fmtTime(e.start)}</div></div>
-    <label>Which email<select id="gm-tpl" data-id="${id}">${GUEST_MAILS.filter(m => (!ws || m[0] !== 'two_weeks') && (m[0] !== 'page' || hasSpkPage(e))).map(([k, name, when]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${name} (${when})${k === due ? ' · due now' : ''}</option>`).join('')}</select>
+    <label>Which email<select id="gm-tpl" data-id="${id}">${GUEST_MAILS.filter(m => (!ws || m[0] !== 'two_weeks') && (m[0] !== 'page' || hasSpkPage(e))).map(m => [m[0], gmName(m, e), m[2]]).map(([k, name, when]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${name} (${when})${k === due ? ' · due now' : ''}</option>`).join('')}</select>
       <span class="hint">Each person gets their own email, which you send from your own inbox so replies come back to you.</span></label>
     ${panel || ws ? '' : hasSpkPage(e) ? (T => `<div data-gm="talk"${show('talk')} class="row" style="gap:6px 10px;align-items:center;flex-wrap:wrap"><span><strong>Schedule:</strong> ${T.m.talk}-minute talk${T.n > 1 ? ' each' : ''}, ${T.m.qa} minutes of Q&A</span><button type="button" class="btn ghost small" data-act="sched-go" data-id="${id}">Change it on the guide</button></div>`)(guestTimesOf(e))
       : `<label data-gm="talk"${show('talk')}>Speech length <span class="hint">Minutes each speaker talks</span><input id="gm-talk" type="number" min="5" max="90" step="1" value="${talkDefault(e, n)}">
-      <span class="hint">The schedule and the speaker outline in the invitation are sized to this. ${evDur(e) ? `The event is ${evDur(e)} minutes: ${GM_ARRIVE} for people to arrive, ${GM_INTRO} for the introduction, and ${GM_WRAP} to wrap up. What’s left after the speech is Q&A.` : ''}</span></label>`}
-    <label data-gm="phone"${show('phone')}>${gr.length > 1 ? 'Phone number of the guide at the door' : 'Your phone number'}<input id="ar-phone" type="tel" data-vcheck="phone" maxlength="20" placeholder="(801) 555-0123" value="${esc(phone)}">
-      <span class="hint">Guests text this number when they’ve parked or if they’re running late. It only goes in this email (and is remembered on this device).</span></label>
-    <label data-gm="early"${show('early')}>Arrive how early<select id="ar-early">${AR_EARLY.map(([a, b]) => `<option value="${a}-${b}" ${a === early ? 'selected' : ''}>${b} to ${a} minutes before</option>`).join('')}</select>
+      <span class="hint">The schedule and the speaker outline in the invitation are sized to this. ${evDur(e) ? `The event is ${evDur(e)} minutes: ${gmArrive(e)} for people to ${e.virtual ? 'join' : 'arrive'}, ${GM_INTRO} for the introduction, and ${GM_WRAP} to wrap up. What’s left after the speech is Q&A.` : ''}</span></label>`}
+    <label data-gm="phone"${show('phone')}>${!virt && gr.length > 1 ? 'Phone number of the guide at the door' : 'Your phone number'}<input id="ar-phone" type="tel" data-vcheck="phone" maxlength="20" placeholder="(801) 555-0123" value="${esc(phone)}">
+      <span class="hint">${virt ? 'Guests text this number if they have trouble joining.' : 'Guests text this number when they’ve parked or if they’re running late.'} It only goes in this email (and is remembered on this device).</span></label>
+    <label ${virt ? 'hidden' : `data-gm="early"${show('early')}`}>Arrive how early<select id="ar-early">${AR_EARLY.map(([a, b]) => `<option value="${a}-${b}" ${a === early ? 'selected' : ''}>${b} to ${a} minutes before</option>`).join('')}</select>
       <span class="hint" id="ar-early-hint">About ${esc(arriveWindow(e, early, AR_EARLY.find(x => x[0] === early)[1]))}. A guide waits at the entrance for this window.</span></label>
-    <label data-gm="guide"${show('guide')}>Their guide <span class="hint">Optional: the officer waiting at the door</span><input id="gm-guide" maxlength="80" value="${esc(gr.length ? userName(gr[gr.length - 1]) : '')}"></label>
+    <label ${virt ? 'hidden' : `data-gm="guide"${show('guide')}`}>Their guide <span class="hint">Optional: the officer waiting at the door</span><input id="gm-guide" maxlength="80" value="${esc(gr.length ? userName(gr[gr.length - 1]) : '')}"></label>
     <div class="stack" style="gap:4px"><strong>Goes to</strong><div id="gm-who">${gmWho(id, key)}</div></div>
     <div class="err" id="ar-err"></div>
     <div class="row" style="gap:8px"><button class="btn" data-act="gm-go" data-id="${id}">Continue to the emails</button><button class="btn ghost" data-act="close">Cancel</button></div></div>`);
@@ -5519,7 +5533,7 @@ document.addEventListener('change', ev => {
 const GUEST_KEYS = ['arrive', 'intro', 'talk', 'qa', 'wrap'];
 function guestTimes(e, n, sched, talk){
   n = Math.max(1, +n || 1); const len = evDur(e) || 60, own = { ...(talk ? { talk } : {}), ...(sched || {}) }, set = {}, m = {};
-  const base = { arrive: GM_ARRIVE, intro: GM_INTRO, talk: talkDefault({ ...e, start: '00:00', end: String(Math.floor(len / 60)).padStart(2, '0') + ':' + String(len % 60).padStart(2, '0') }, n), wrap: GM_WRAP };
+  const base = { arrive: gmArrive(e), intro: GM_INTRO, talk: talkDefault({ ...e, start: '00:00', end: String(Math.floor(len / 60)).padStart(2, '0') + ':' + String(len % 60).padStart(2, '0') }, n), wrap: GM_WRAP };
   const pick = k => { const v = Math.round(+own[k]); m[k] = own[k] != null && own[k] !== '' && v >= (k === 'talk' ? 1 : 0) && v <= 300 ? v : base[k]; if (m[k] !== base[k]) set[k] = m[k]; };
   ['arrive', 'intro', 'talk', 'wrap'].forEach(pick);
   base.qa = Math.max(0, len - m.arrive - m.intro - m.talk * n - m.wrap); pick('qa');
@@ -5531,30 +5545,31 @@ const guestTimesOf = e => guestTimes(e, guestN(e.id), guideOf(e.id).sched, guide
 function guestSched(e, T){
   const m = T.m, n = T.n; let clock = 0;
   const line = (mins, text) => { const l = `- **${clockAt(e, clock)}:** ${text}`; clock += mins; return l; };
-  return [m.arrive ? line(m.arrive, `Students arrive and get food (${m.arrive} min)`) : '', m.intro ? line(m.intro, `The host introduces you (${m.intro} min)`) : '',
+  return [e.virtual ? `- **${clockAt(e, -V_EARLY)}:** ${V_TEST} (${V_EARLY} min)` : '', m.arrive ? line(m.arrive, `Students ${e.virtual ? 'join the call' : 'arrive and get food'} (${m.arrive} min)`) : '', m.intro ? line(m.intro, `The host introduces you (${m.intro} min)`) : '',
     line(m.talk * n, n > 1 ? `Presentations (${n} speakers, ${m.talk} min each)` : `Your presentation (${m.talk} min)`),
     m.qa ? line(m.qa, `Q&A (${m.qa} min)`) : '', m.wrap ? line(m.wrap, `Wrap-up (${m.wrap} min)`) : '',
-    line(GM_NETWORK, `Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`)].filter(Boolean);
+    e.virtual ? '' : line(GM_NETWORK, `Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`)].filter(Boolean);
 }
 // The schedule on the guide, changed right in the table (the panel's version is panelSchedule).
 function guestSchedule(e){
   const ev = e || { start: '', end: '' }, T = e ? guestTimesOf(e) : guestTimes(ev, 1, ui.guestSched), t = talkSplit(T.m.talk), over = T.total - T.len; let at = 0;
-  const rows = [['arrive', T.m.arrive, 'Students arrive and get food'], ['intro', T.m.intro, 'The host introduces the speaker' + (T.n > 1 ? 's' : '')], ['talk', T.m.talk * T.n, T.n > 1 ? `Presentations: ${T.n} speakers, ${T.m.talk} minutes each` : 'The speaker’s presentation'], ['qa', T.m.qa, 'Q&A with students'], ['wrap', T.m.wrap, 'Wrap-up']];
+  const rows = [['arrive', T.m.arrive, ev.virtual ? 'Students join the call' : 'Students arrive and get food'], ['intro', T.m.intro, 'The host introduces the speaker' + (T.n > 1 ? 's' : '')], ['talk', T.m.talk * T.n, T.n > 1 ? `Presentations: ${T.n} speakers, ${T.m.talk} minutes each` : 'The speaker’s presentation'], ['qa', T.m.qa, 'Q&A with students'], ['wrap', T.m.wrap, 'Wrap-up']];
   const tr = ([k, m, label]) => { const from = at; at += m;
     return `<tr><td style="white-space:nowrap">${e && e.start ? clockAt(e, from) + '–' + clockAt(e, at) : m + ' min'}</td><td>${label}${T.set[k] != null ? ' <span class="tag">Changed</span>' : ''}</td>
       <td style="white-space:nowrap"><input class="ps-min" type="number" min="${k === 'talk' ? 1 : 0}" max="120" step="1" inputmode="numeric" value="${T.m[k]}" data-k="${k}" data-guest="1"${e ? ` data-ev="${e.id}"` : ''} aria-label="Minutes: ${label}" style="width:4.5rem"> <span class="hint">${k === 'talk' && T.n > 1 ? 'min each' : 'min'}</span></td></tr>`; };
   return `<section class="stack" id="guide-sched" style="gap:8px"><div class="section-head"><h3>The schedule</h3>${Object.keys(T.set).length ? `<button class="btn ghost small" data-act="ps-reset" data-guest="1"${e ? ` data-id="${e.id}"` : ''}>Back to suggested</button>` : ''}</div>
     <span class="hint">Set this before you send the invitation. The invitation and the speaker’s page both use it. If you change it later, their page updates, but an email you already sent doesn’t.</span>
-    <div class="table-wrap"><table><tbody>${rows.map(tr).join('')}<tr><td style="white-space:nowrap">Afterward</td><td>Networking with students</td><td style="white-space:nowrap">up to ${GM_NETWORK} min</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><tbody>${ev.virtual ? vTestRow(ev) : ''}${rows.map(tr).join('')}${ev.virtual ? '' : `<tr><td style="white-space:nowrap">Afterward</td><td>Networking with students</td><td style="white-space:nowrap">up to ${GM_NETWORK} min</td></tr>`}</tbody></table></div>
     <div class="${over ? 'notice' : 'hint'}"><span><strong>${T.total} of ${T.len} minutes.</strong> ${!over ? 'Change any number. The Q&A gets whatever time is left, unless you set it yourself.' : over > 0 ? `That’s ${over} over. Shorten a part, or make the event longer under Edit details.` : `That leaves ${-over} spare. Lengthen a part, or end early.`}</span></div>
     ${e ? `<div class="panel stack" id="guide-topics" style="gap:8px;padding:12px 14px"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>What we ask ${T.n > 1 ? 'each speaker' : 'the speaker'} to cover</strong>${toLines(guideOf(e.id).topics).length ? ' <span class="tag">Changed</span>' : ''}</span><button class="btn ghost small" data-act="tp-edit" data-id="${e.id}">Edit topics and outline</button></div>
       <div>${mdToHtml(toBullets(guestTopics(guideOf(e.id))))}</div></div>` : ''}
     ${e && typeof guideOf(e.id).outline === 'string' ? `<span class="hint">${guideOf(e.id).outline.trim() ? 'The outline for this event was changed by hand.' : 'No outline is shown for this event.'}</span>` : `<span class="hint">The outline we suggest for ${T.n > 1 ? 'each' : 'the'} ${T.m.talk}-minute talk: background (about ${t.bg} min), career (about ${t.career} min), and advice (about ${t.advice} min).</span>`}</section>`;
 }
+const vTestRow = e => `<tr><td style="white-space:nowrap">${e.start ? clockAt(e, -V_EARLY) + '–' + clockAt(e, 0) : 'Before'}</td><td>Tech check with ${e.cat === 'panel' ? 'the panelists' : 'the speaker'}: sound, camera, and slides</td><td style="white-space:nowrap">${V_EARLY} min</td></tr>`;
 function panelSched(e, T){
   let at = 0;
-  return panelRows(T).map(([k, m, label]) => { const l = `- **${clockAt(e, at)}:** ${k === 'intro' ? 'The host welcomes everyone and introduces the panel' : k === 'talk' ? `Panelist talks, ${T.m.talk} minutes each` : k === 'arrive' ? 'Students arrive and get food' : label} (${m} min)`; at += m; return l; })
-    .concat(`- **${clockAt(e, at)}:** Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`);
+  return (e.virtual ? [`- **${clockAt(e, -V_EARLY)}:** ${V_TEST.replace(', and slides', '').replace('sound, camera', 'sound and camera')} (${V_EARLY} min)`] : []).concat(panelRows(T).map(([k, m, label]) => { const l = `- **${clockAt(e, at)}:** ${k === 'intro' ? 'The host welcomes everyone and introduces the panel' : k === 'talk' ? `Panelist talks, ${T.m.talk} minutes each` : k === 'arrive' ? (e.virtual ? 'Students join the call' : 'Students arrive and get food') : label} (${m} min)`; at += m; return l; }))
+    .concat(e.virtual ? [] : `- **${clockAt(e, at)}:** Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`);
 }
 // What we ask a guest speaker to cover: in the invitation and on their speaker page.
 const GUEST_TOPICS = `- **Your path:** your background and the key decisions that got you where you are
@@ -5582,7 +5597,7 @@ function topicsModal(id){
     <div class="err" id="tp-err"></div>
     <div class="row" style="gap:8px"><button class="btn" data-act="tp-save" data-id="${id}">Save</button><button class="btn ghost" data-act="close">Cancel</button></div></div>`);
 }
-const topicsTalk = e => e.cat === 'panel' ? panelTimes(panelPlan(guideOf(e.id).target || guidePeople(e.id).filter(p => p.status === 'confirmed').length).n, guideOf(e.id).sched, evDur(e)).m.talk : guestTimesOf(e).m.talk;
+const topicsTalk = e => e.cat === 'panel' ? panelTimes(panelPlan(guideOf(e.id).target || guidePeople(e.id).filter(p => p.status === 'confirmed').length).n, guideOf(e.id).sched, evDur(e), e.virtual).m.talk : guestTimesOf(e).m.talk;
 const topicsStd = e => e.cat === 'panel' ? [panelTopicsStd(topicsTalk(e)).join('\n'), PANEL_HOST_QS.join('\n')] : [toLines(GUEST_TOPICS).join('\n'), outlineStd(topicsTalk(e))];
 function talkOutline(talk){ const t = talkSplit(talk); return `## Optional outline for your presentation
 This is one way to cover the four points above in about ${talk} minutes. Please feel free to approach it differently.
@@ -5603,6 +5618,14 @@ This is one way to cover the four points above in about ${talk} minutes. Please 
 - What students should be doing now (classes, certifications, internships, involvement)
 - What you look for when adding someone to your team
 - How students can connect with you (LinkedIn, email, etc.)`; }
+// How a speaker joins a virtual event's call: on their page and in the 1-week email. url: the link ('' = not added yet).
+function joinMd(e, url, phone, panel){
+  return `- **The link:** ${/^https?:\/\//i.test(url || '') ? url : 'we’ll add it here before the event'}
+- **Join at ${clockAt(e, -V_EARLY)} Mountain Time**, ${V_EARLY} minutes before we start, so we can test your sound${panel ? ' and camera' : ', camera, and slides'} together
+- Use a computer instead of a phone if you can, somewhere quiet with a strong connection${panel ? '' : '\n- If you’re using slides, have them open and ready to share. We’ll keep a copy in case sharing doesn’t work'}
+- Students can ask questions in the chat. A moderator will read them out during the Q&A
+- If you have trouble joining, ${phone ? `text **${phone}**` : 'text the number in the email we’ll send the week before'}`;
+}
 // Parking and arrival, from the arrival email. phone: the number guests text, or words for it.
 function parkingMd(e, a, b, phone, guide){
   const arr = MAIL_TEMPLATES.arrival[2];
@@ -5621,12 +5644,13 @@ const anA = n => /^(8\d?|11|18)$/.test(n) ? 'An' : 'A';   // "An 8-minute talk"
 const niceDay = d => parseDay(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 // The subject and text of one guest email. o: { phone, a, b (arrive a to b minutes early), guide, talk, n (speakers), got (what they've sent) }.
 function guestMailText(key, e, o){
-  const when = `${longDay(e.date)}, ${fmtTime(e.start)}${e.end ? ' to ' + fmtTime(e.end) : ''}`, loc = e.loc || 'UVU Keller Building', dur = evDur(e);
+  const when = `${longDay(e.date)}, ${fmtTime(e.start)}${e.end ? ' to ' + fmtTime(e.end) : ''}${e.virtual ? ' Mountain Time' : ''}`, virt = !!e.virtual, loc = virt ? 'Online. We’ll send you the link to join' : e.loc || 'UVU Keller Building', dur = evDur(e);
+  const stay = virt ? '' : `, with up to ${GM_NETWORK} minutes of networking afterward`, vJoin = virt && ['one_week', 'final'].includes(key) ? joinMd(e, e.joinUrl, o.phone, e.cat === 'panel') : '';
   const weekday = parseDay(e.date).toLocaleDateString('en-US', { weekday: 'long' });
   const qs = (db.evQuestions || []).filter(q => q.event_id === e.id && q.starred).sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));   // only the starred ones get asked
   const qList = qs.map(q => '- ' + q.question + ((q.speakers || []).length ? ' (for ' + q.speakers.join(', ') + ')' : '')).join('\n');
   const park = parkingMd(e, o.a, o.b, o.phone, o.guide);
-  if (e.cat === 'panel') return panelMailText(key, e, o, { when, loc, weekday, park });
+  if (e.cat === 'panel') return panelMailText(key, e, o, { when, loc, weekday, park, virt, stay, vJoin });
   if (e.cat === 'workshop') return wsMailText(key, e, o, { when, loc, weekday, park });
   if (key === 'invite'){
     const slides = shiftDay(e.date, -14), T = hasSpkPage(e) ? guestTimesOf(e) : guestTimes(e, o.n, { talk: o.talk }), talk = T.m.talk, schedule = guestSched(e, T).join('\n'), total = T.total;
@@ -5642,7 +5666,7 @@ We serve finance students at every level, from first-years exploring the field t
 - **Date and time:** ${when}
 - **Location:** ${loc}
 - **Format:** ${anA(talk)} ${talk}-minute talk${T.n > 1 ? ' from each speaker' : ''}${T.m.qa ? ', then Q&A with students' : ''}
-- **Length:** ${total} minutes, with up to ${GM_NETWORK} minutes of networking afterward
+- **Length:** ${total} minutes${stay}
 
 ## What we’d love to hear about
 ${toLines(guideOf(e.id).topics).length ? toBullets(guestTopics(guideOf(e.id))) : `- Your path and the decisions that got you where you are
@@ -5663,7 +5687,7 @@ The Association serves finance students at every level, from first-year students
 - **Format:** Presentation with Q&A
 - **Date and time:** ${when}
 - **Location:** ${loc}
-- **Length:** ${total} minutes, with up to ${GM_NETWORK} minutes of networking afterward
+- **Length:** ${total} minutes${stay}
 - **Audience:** UVU finance students across all years
 
 ## Schedule
@@ -5677,8 +5701,8 @@ ${talkOutline(talk)}
 
 ## What we’ll need from you
 - A headshot and a short bio, for our marketing materials
-- Any accommodations you need, and any dietary restrictions (we’ll have food)
-- Your permission to display a QR code to your LinkedIn profile on screen as students arrive, so they can connect with you. If that’s all right, please send your profile link
+- ${virt ? 'Any accommodations you need' : 'Any accommodations you need, and any dietary restrictions (we’ll have food)'}
+- Your permission to ${virt ? 'share your LinkedIn profile with students in the chat' : 'display a QR code to your LinkedIn profile on screen as students arrive'}, so they can connect with you. If that’s all right, please send your profile link
 - A first draft of your slides, if you’re using them, ${slides > todayIso() ? 'by ' + longDay(slides) + ' (two weeks before the event)' : 'as soon as you can'}
 
 Please reply to confirm that you are able to speak on this date. If the date or time doesn’t work, we would be glad to find one that does.
@@ -5690,11 +5714,11 @@ We would be excited to host you.` };
 
 Thank you for agreeing to speak! We’re excited to have you on ${niceDay(e.date)}.
 
-We made a page for you with what we’d love to hear about, the schedule, ${guideOf(e.id).outline === '' ? 'and parking' : 'parking, and an optional outline for your talk'}. It’s also where you can send us what we need:
+We made a page for you with what we’d love to hear about, the schedule, ${(p => guideOf(e.id).outline === '' ? 'and ' + p : p + ', and an optional outline for your talk')(virt ? 'how to join' : 'parking')}. It’s also where you can send us what we need:
 
 {page_link}
 
-- **{page_due}:** your bio, headshot, and any dietary restrictions or accommodations
+- **{page_due}:** your bio, headshot, and any ${virt ? '' : 'dietary restrictions or '}accommodations
 - **{slides_due}:** a first draft of your slides, if you’re using them
 
 You don’t need an account, and you can come back to the page anytime to add or change something. The link is private to you, so please don’t share it.
@@ -5712,7 +5736,31 @@ If you have any questions, just reply to this email.` };
 
 {missing}
 
-Next week we’ll send parking and arrival instructions, where your guide will meet you, and the questions students will ask.` };
+Next week we’ll send ${virt ? 'the link to join' : 'parking and arrival instructions, where your guide will meet you,'} and the questions students will ask.` };
+  if (virt && key === 'one_week') return { subject: 'Your link to join {event} on {date}', closing: 'See you soon,', body:
+`Hi {first},
+
+{event} is one week away! Here’s everything you need for the day.
+
+## Joining the call
+- **When:** ${when}
+${vJoin}
+
+## Questions from students
+{questions_week}
+
+## Slides
+If you’ve updated your slides, please send the final version by ${fmtDay(shiftDay(e.date, -3))}, so we have a copy ready.` };
+  if (virt && key === 'final') return { subject: `See you ${weekday}: {event}`, closing: 'See you soon,', body:
+`Hi {first},
+
+We’re looking forward to seeing you online on ${weekday} for {event}. One last check-in:
+
+- **When:** ${when}. Please join at ${clockAt(e, -V_EARLY)} so we can test your sound, camera, and slides.
+- **Link to join:** ${e.joinUrl}
+- **Slides:** if you’ve made changes, please send the final version by tomorrow so we have a copy ready.
+{questions_final}
+If you have trouble joining or anything comes up before then, reply to this email or text ${o.phone}.` };
   if (key === 'one_week') return { subject: 'Parking and arrival for {event} on {date}', closing: 'See you soon,', body:
 `Hi {first},
 
@@ -5740,11 +5788,11 @@ If anything comes up before then, reply to this email or text ${o.phone}.` };
 
 Thank you for taking the time to speak with our members at {event}. Hearing first-hand how you built your career, and what you look for in the people you hire, is exactly what our students need.
 
-[Add a specific moment, takeaway, or something students said afterward.]
+${virt ? V_SAID : M_SAID}
 
 We’d love to stay in touch:
 - Students may reach out to connect with you on LinkedIn
-- We’ll share photos from the event on our LinkedIn and Instagram
+${virt ? V_POST : M_POST}
 - If your firm has internships or openings you’d like in front of our members, send them our way. We’ll post them on our job board and send our members an announcement about them, so they don’t get lost among the other listings
 
 Thank you again. We hope to host you again soon.` };
@@ -5755,12 +5803,13 @@ async function guestMailGo(id){
   if (!to.length) return bad(guidePeople(id).length ? (key === 'invite' ? 'There’s nobody left to invite.' : 'Mark who’s confirmed on the guide first.') : 'Add the people this goes to first.');
   const noEmail = to.find(p => !EMAIL_RE.test(p.email || '')); if (noEmail) return bad(`Add an email address for ${gpName(noEmail) || 'everyone on the list'} first.`);
   const phone = fmtPhone(String(document.getElementById('ar-phone').value || '').trim());
-  if (need('phone') && String(phone).replace(/\D/g, '').length < 10) return bad('Enter the phone number guests should text when they’ve parked.');
+  if (need('phone') && String(phone).replace(/\D/g, '').length < 10) return bad(e.virtual && !ws ? 'Enter the phone number guests should text if they have trouble joining.' : 'Enter the phone number guests should text when they’ve parked.');
+  if (e.virtual && !ws && ['one_week', 'final'].includes(key) && !e.joinUrl) return bad('Add the link to join first: on the guide, under Edit details.');
   const n = Math.max(1, guidePeople(id).filter(p => p.status === 'confirmed').length || to.length), talkEl = document.getElementById('gm-talk'), talk = talkEl ? Math.round(+talkEl.value || 0) : 0;
   const own = hasSpkPage(e);   // their schedule is set on the guide, not here
   if (own && !panel && need('talk')){ const T = guestTimesOf(e); if (T.total > T.len) return bad(`The schedule on the guide runs ${T.total - T.len} minutes over. Fix it there first.`); }
   if (!own && !ws && need('talk') && (talk < 5 || talk > 90)) return bad('Enter how many minutes each speaker talks (5 to 90).');
-  if (!own && !ws && need('talk') && evDur(e) && talk * n > evDur(e) - GM_FIXED - 5) return bad(`That leaves no time for Q&A. The event is ${evDur(e)} minutes, and ${GM_FIXED} of them go to arriving, the introduction, and the wrap-up${n > 1 ? `, with ${n} speakers` : ''}.`);
+  if (!own && !ws && need('talk') && evDur(e) && talk * n > evDur(e) - gmFixed(e) - 5) return bad(`That leaves no time for Q&A. The event is ${evDur(e)} minutes, and ${gmFixed(e)} of them go to ${e.virtual ? 'joining' : 'arriving'}, the introduction, and the wrap-up${n > 1 ? `, with ${n} speakers` : ''}.`);
   if (need('phone')) try { localStorage.setItem('wfa-arrival-phone', phone); } catch(_){}
   const [a, b] = document.getElementById('ar-early').value.split('-').map(Number);
   if (key === 'page'){
@@ -5781,8 +5830,8 @@ function packFill(tpl, p, pk){
   const qs = (db.evQuestions || []).filter(q => q.event_id === pk.id && q.starred && (all < 2 || !(q.speakers || []).length || q.speakers.some(x => String(x).trim().toLowerCase() === nm)))
     .sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
   const list = qs.map(q => '- ' + q.question).join('\n'), join = l => l.length > 2 ? l.slice(0, -1).join(', ') + ', and ' + l[l.length - 1] : l.join(' and ');
-  const asks = pk.ws ? WS_ASKS : gpAsks(pk.panel), pg = spkPage(pk.id, p.id), got = gpGot(pk.id, p), have = asks.filter(a => got.includes(a[0])).map(a => a[2]), missing = asks.filter(a => !got.includes(a[0]));
-  const vals = { first: p.first || 'there', event: e.title, date: fmtDay(e.date), time: fmtTime(e.start), location: e.loc || '', site: SITE_URL,
+  const asks = pk.ws ? WS_ASKS : gpAsks(pk.panel, e.virtual), pg = spkPage(pk.id, p.id), got = gpGot(pk.id, p), have = asks.filter(a => got.includes(a[0])).map(a => a[2]), missing = asks.filter(a => !got.includes(a[0]));
+  const vals = { first: p.first || 'there', event: e.title, date: fmtDay(e.date), time: fmtTime(e.start), location: e.virtual ? 'online' : e.loc || '', site: SITE_URL,
     position: pos >= 0 ? `${ORD_WORDS[pos] || 'number ' + (pos + 1)} of ${NUM_WORDS[pk.order.length] || pk.order.length}` : 'one of the panelists',
     missing: missing.length ? `## What we still need from you\n${have.length ? 'Thank you for sending ' + join(have) + '. We’re still missing:\n' : ''}${missing.map(a => '- ' + a[3]).join('\n')}${pg ? '\n\nYou can add ' + (missing.length === 1 ? 'it' : 'them') + ' on your page: ' + spkLink(pg) : ''}`
       : `## We have everything we need\nThank you for sending ${join(have)}. There’s nothing else we need from you right now.`,
@@ -5793,7 +5842,7 @@ function packFill(tpl, p, pk){
 }
 // The list: one email per person, each with its own copy and Outlook buttons, and a tick for when it's gone.
 function guestPackModal(){
-  const pk = ui.gpack, e = evById(pk.id), name = (GUEST_MAILS.find(m => m[0] === pk.key) || [])[1] || 'Email', sent = (guideOf(pk.id).sent || {})[pk.key] || {};
+  const pk = ui.gpack, e = evById(pk.id), name = gmName(GUEST_MAILS.find(m => m[0] === pk.key) || [], e) || 'Email', sent = (guideOf(pk.id).sent || {})[pk.key] || {};
   showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3 style="margin:0">${name}</h3><div class="hint">${esc(e.title)} · one email per person, sent from your own inbox so replies come back to you.</div></div>
     ${guestMailCc().length ? `<div class="row" style="gap:6px 10px;align-items:center;flex-wrap:wrap"><span><strong>CC:</strong> President of Operations (${esc(guestMailCc().map(userName).join(', '))})</span><button type="button" class="btn ghost small" data-act="gp-cc">Copy the address</button><span class="hint" style="flex-basis:100%">“Copy and open in Outlook” adds this for you. If the CC line is empty, or you’re using another email app, paste it in.</span></div>` : ''}
     <label>Subject<input id="gp-subject" maxlength="200" value="${esc(pk.subject)}"></label>
@@ -7770,6 +7819,31 @@ const GUIDE_STEPS = [
   [1, 'After the event', 'Wrap up', 'Thank the speakers, post a recap with the photos, return the borrowed sign holders to the Accounting Department, and check that attendance is complete.', 'thanks', '',
     [['Send a thank-you to the speaker'], ['Return the borrowed sign holders'], ['Check that attendance is complete'], ['Post a recap with photos', 2]]]
 ];
+// Virtual guest speakers and panels. Steps that don't change keep the same task names, so a checklist can be switched over.
+const V_CALL = 'Make the meeting from a club or UVU account, then paste the link under Edit details. Teams works through your UVU account. A free Zoom account ends group calls at 40 minutes.';
+const V_FLYER = 'Follow the UVU design standards at the bottom of this page, and say clearly that it’s online. Send them to Emmy for approval, with a 2160x3840 pixel version for the WSB screens and one the same size without QR codes for the WSB Instagram. Send the files to Todd to print.';
+const V_WRAP = n => [[1, 'The day after', 'Thank ' + n, `Put two or three things students said they learned in the thank-you email: use what you saved from the chat, or the comments in Officer tools → Event surveys, and leave out names. The email also asks if we can tag them on LinkedIn. Check that attendance is complete, too: on the event, you can upload the attendance list from Teams or Zoom.`, 'thanks', '',
+    [[n === 'the speaker' ? 'Send a thank-you to the speaker' : 'Send a thank-you to each panelist'], ['Check that attendance is complete']]],
+  [2, 'Once they reply', 'Post a thank-you on LinkedIn', `Tag ${n} only if they said it’s okay. Use a screenshot only if they said yes to that on their page.`, '', '', [['Post a thank-you on LinkedIn']]]];
+const V_DAYOF = n => [0, 'The day of the event', 'Run the tech check and the call', `Open the call 20 minutes early. When ${n} join${n === 'the speaker' ? 's' : ''}, test sound${n === 'the speaker' ? ', camera, and screen sharing' : ' and camera'}. Record only if ${n === 'the speaker' ? 'they' : 'everyone'} said yes on their page. Put the check-in code in the chat near the end, ask students to type one thing they learned, and save the chat before you close the call.`, '', '',
+    [['Open the call 20 minutes early and run the tech check'], ['Put the check-in code in the chat'], ['Ask students for one thing they learned, and save the chat']]];
+const pickStep = (S, what, f) => { const s = [...S.find(x => x[2] === what)]; return f ? f(s) || s : s; };
+const V_GUIDE_STEPS = [
+  [-56, 'As soon as the event is decided', 'Settle the speaker, topic, and date', 'Ask what time zone they’re in, and give them every time in Mountain Time. Check the schedule above, since the invitation uses it. ' + V_CALL, '', '',
+    [['Settle the speaker, topic, and date'], ['Make the Teams or Zoom meeting and add the link']]],
+  pickStep(GUIDE_STEPS, 'Email the official invitation', s => { s[3] = 'It gives the date, time, and how long they’d speak, says it’s online, and asks them to reply if they can make it. Everything else waits for their page.'; }),
+  pickStep(GUIDE_STEPS, 'Send them their speaker page', s => { s[3] = 'Mark the speaker as confirmed in the list above, then send the thank-you email with their private link. Their page has the schedule, the link to join, and an outline, and it’s where they send their bio, headshot, and slides. The bio and headshot are due 5 weeks before the event or a week after you send it, whichever is sooner.'; }),
+  pickStep(GUIDE_STEPS, 'Post the event on the site', s => { s[3] = 'Check what they sent in the list above and click Use on the event page to add their bio and headshot. Then write the description and send it to a president. It’s posted as soon as one approves. You only need an RSVP maximum if the meeting has a limit.'; }),
+  pickStep(GUIDE_STEPS, 'Get the marketing materials made', s => { s[3] = V_FLYER; }),
+  pickStep(GUIDE_STEPS, 'Assign roles to officers', s => { s[3] = 'A virtual event needs a call host, an MC, someone watching the chat, and a timekeeper.'; }),
+  [-14, '2 weeks before', 'Send the 2-week check-in', 'Whatever they’ve sent on their page is ticked in the list above. Tick anything they sent by email, and the check-in asks only for the rest.', 'two_weeks', '',
+    [['Send the speaker the 2-week check-in and request slides']]],
+  [-7, '1 week before', 'Send the 1-week check-in', 'The link to join, when to join for the tech check, students’ starred questions, and a final call for updated slides. Then practice the call with your officers: letting people in, muting, and sharing slides.', 'one_week', '',
+    [['Send the speaker the 1-week check-in: the link to join, the tech check, students’ questions, final call for slides'], ['Practice the call with the officers running it']]],
+  [-3, '3 days before', 'Final preparations', 'Finalize the PowerPoint and the host script, save a copy of the speaker’s slides, and send the final check-in with the starred questions.', 'final', '',
+    [['Finalize the PowerPoint and the host script'], ['Send the final check-in with the starred questions'], ['Get everything on the What to have ready list', -1]]],
+  V_DAYOF('the speaker'), ...V_WRAP('the speaker')
+];
 // A guide's checklist: every step's tasks, each due on its step's day unless it says otherwise.
 function stepTasks(steps){ return steps.flatMap(st => (st[6] || []).map(([title, d]) => [title, d == null ? st[0] : d])); }
 // What to bring. n = how many speakers (0 = not known).
@@ -7819,6 +7893,26 @@ const PANEL_STEPS = [
   [1, 'After the event', 'Wrap up', 'Thank each panelist with their own email, post a recap with the photos, return the borrowed sign holders to the Accounting Department, and check that attendance is complete.', 'thanks', '',
     [['Send a thank-you to each panelist'], ['Return the borrowed sign holders'], ['Check that attendance is complete'], ['Post a recap with photos', 2]]]
 ];
+const V_PANEL_STEPS = [
+  [-56, 'As soon as the panel is decided', 'Set the target date and the call', 'Pick the date first. Decide how many panelists you’re aiming for and set it under The schedule above. A panel is three or more; fewer than that is a guest speaker event. Give panelists every time in Mountain Time, since some may be in other time zones. ' + V_CALL, '', '',
+    [['Set the target date and how many panelists to aim for'], ['Make the Teams or Zoom meeting and add the link']]],
+  pickStep(PANEL_STEPS, 'Invite panelists for that date', s => { s[1] = 'Once the date is set'; s[3] = 'Add everyone you’re asking to the list above. Each one gets their own invitation: a short timed talk online, no slides, then questions. It asks them to reply if they can make it. Everything else waits for their page.'; }),
+  pickStep(PANEL_STEPS, 'Send them their panelist page', s => { s[3] = 'Mark them as confirmed in the list above, then send the thank-you email with their private link. Their page has the schedule, the link to join, and what to cover, and it’s where they send their bio and headshot. Those are due 5 weeks before the event or a week after you send it, whichever is sooner.'; }),
+  pickStep(PANEL_STEPS, 'Post the event on the site', s => { s[3] = 'Mark each panelist as confirmed in the list above as they reply. With three confirmed, write the description and send it to a president. It’s posted as soon as one approves. Confirmed panelists show on the event page by themselves, so members can choose who their question is for.'; }),
+  pickStep(PANEL_STEPS, 'Get the marketing materials made', s => { s[3] = V_FLYER; }),
+  pickStep(PANEL_STEPS, 'Assign roles to officers', s => { s[3] = 'The MC is the host: they introduce the panelists, keep each talk to time, and ask the questions. You also need a call host, someone watching the chat, and a timekeeper.'; }),
+  pickStep(PANEL_STEPS, 'Lock the lineup', s => { s[3] = 'Stop inviting. Set the number of panelists to how many confirmed, so the schedule resizes, and put them in speaking order in the list above. If anyone confirmed after the flyers were made, make the flyers again.'; }),
+  [-14, '2 weeks before', 'Send the 2-week check-in', 'Whatever they’ve sent on their page is ticked in the list above. Tick anything they sent by email, and each one is asked only for what’s missing. Start making the club’s slide for each panelist (name, title, and field).', 'two_weeks', '',
+    [['Send the panelists the 2-week check-in for anything still missing']]],
+  [-7, '1 week before', 'Send the 1-week check-in', 'Each panelist gets the link to join, when to join for the tech check, their talk length and speaking position, the host questions, and who else is on the panel. Then practice the call with your officers: letting people in, muting, and sharing slides.', 'one_week', '',
+    [['Send the panelists the 1-week check-in: the link to join, their talk, the host questions, who else is on the panel'], ['Practice the call with the officers running it']]],
+  [-3, '3 days before', 'Final preparations', 'Star the student questions to ask, spread across the panelists. Finalize the PowerPoint and the host script (with which panelist answers each question first), and send the final check-in. Each panelist sees only the starred questions for them or for everyone.', 'final', '',
+    [['Finalize the PowerPoint (one slide per panelist) and the host script'], ['Send the final check-in with the starred questions'], ['Get everything on the What to have ready list', -1]]],
+  V_DAYOF('the panelists'), ...V_WRAP('the panelists')
+];
+const vItems = panel => [['v-link', 'The link to join, tested from a device that isn’t signed in to the club’s account'], ['v-comp', 'A computer with a strong connection for the call host, and a charger'], ['v-back', 'A second officer who can run the call if the host loses their connection'],
+  ['v-slides', panel ? 'The club’s PowerPoint, with a slide for each panelist' : 'The club’s PowerPoint, and a copy of the speaker’s slides'], ['v-script', 'The host script, with how to say each name'], ['v-qs', 'The starred questions, and a few backup questions'], ['v-code', 'The check-in code, from the event’s check-in screen'],
+  ['v-rec', panel ? 'Each panelist’s answer about recording and screenshots (on their page)' : 'The speaker’s answer about recording and screenshots (on their page)']];
 PLAN_DEFAULTS.guest_speaker = stepTasks(GUIDE_STEPS); PLAN_DEFAULTS.panel = stepTasks(PANEL_STEPS);
 function panelItems(n){
   return [['signs', '4 sign holders (the WFA has two, and two can be borrowed from the Accounting Department). One goes at the entrance the panelists use'], ['checkin', '2 printed check-in pages'], ['directions', '2 printed direction pages'],
@@ -7831,12 +7925,13 @@ function panelItems(n){
 // Talks are 5 minutes each with a minute between, and the host questions get 4 minutes per panelist. Live questions get what's left, up to 25 minutes:
 // past that, the talks lengthen (to 8 minutes at most), then the host questions. With 7 or 8 panelists everything is shortened to fit.
 const PANEL_MIN = 3, PANEL_MAX = 8, PANEL_LEN = 120, PANEL_ARRIVE = 15, PANEL_INTRO = 5, PANEL_STUDENT = 25, PANEL_WRAP = 5;
-function panelPlan(n, len){
+function panelPlan(n, len, virt){
+  const ARRIVE = virt ? V_ARRIVE : PANEL_ARRIVE;
   n = Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(+n || 0) || 4));
   len = Math.max(45, Math.min(300, Math.round(+len || 0) || PANEL_LEN));
   let t = 5, host = 4 * n, student = PANEL_STUDENT;
   if (n >= 7){ t = Math.max(3, Math.floor(40 / n) - 1); host = 3 * n; }
-  const left = () => len - PANEL_ARRIVE - PANEL_INTRO - student - PANEL_WRAP - n * (t + 1) - host;
+  const left = () => len - ARRIVE - PANEL_INTRO - student - PANEL_WRAP - n * (t + 1) - host;
   // A shorter event: trim the talks, then the host's questions, then the questions sent ahead, until live questions fit.
   while (left() < 5 && t > 3) t--;
   while (left() < 5 && host > 2 * n) host -= n;
@@ -7847,15 +7942,15 @@ function panelPlan(n, len){
 }
 // The minutes for each part: the suggestion for n panelists, with any numbers the officers set by hand on top.
 const PANEL_KEYS = ['arrive', 'intro', 'talk', 'host', 'student', 'live', 'wrap'];
-function panelTimes(n, sched, len){
-  const p = panelPlan(n, len), base = { arrive: PANEL_ARRIVE, intro: PANEL_INTRO, talk: p.t, host: p.host, student: p.student, live: p.live, wrap: PANEL_WRAP }, set = {};
+function panelTimes(n, sched, len, virt){
+  const p = panelPlan(n, len, virt), base = { arrive: virt ? V_ARRIVE : PANEL_ARRIVE, intro: PANEL_INTRO, talk: p.t, host: p.host, student: p.student, live: p.live, wrap: PANEL_WRAP }, set = {};
   PANEL_KEYS.forEach(k => { const v = Math.round(+((sched || {})[k])); if ((sched || {})[k] != null && (sched || {})[k] !== '' && v >= 0 && v <= 300 && v !== base[k]) set[k] = v; });
   const m = { ...base, ...set };
-  return { n: p.n, base, set, m, talks: p.n * (m.talk + 1), total: m.arrive + m.intro + p.n * (m.talk + 1) + m.host + m.student + m.live + m.wrap };
+  return { n: p.n, virt: !!virt, base, set, m, talks: p.n * (m.talk + 1), total: m.arrive + m.intro + p.n * (m.talk + 1) + m.host + m.student + m.live + m.wrap };
 }
 // The rows in order: [key, minutes, label]
 function panelRows(T){
-  return [['arrive', T.m.arrive, 'People arrive and get food'], ['intro', T.m.intro, 'The host welcomes everyone and introduces the panelists'],
+  return [['arrive', T.m.arrive, T.virt ? 'People join the call' : 'People arrive and get food'], ['intro', T.m.intro, 'The host welcomes everyone and introduces the panelists'],
     ['talk', T.talks, `Panelist talks: ${T.m.talk} minutes each, with a minute between`], ['host', T.m.host, 'Host questions, with each panelist answering'],
     ['student', T.m.student, 'Student questions sent in ahead of time, cycling through the panelists'], ['live', T.m.live, 'Live questions from the audience'], ['wrap', T.m.wrap, 'Wrap-up']];
 }
@@ -7869,7 +7964,7 @@ function panelParts(t){
 }
 const PANEL_HOST_QS = ['Typical pay at entry level and a few years in', 'Hours and lifestyle', 'What students should be doing now'];
 function panelSchedule(e, n){
-  const dur = e ? evDur(e) : 0, len = dur || PANEL_LEN, sched = e ? guideOf(e.id).sched : ui.guideSched, T = panelTimes(n, sched, len), edited = Object.keys(T.set).length;
+  const dur = e ? evDur(e) : 0, len = dur || PANEL_LEN, sched = e ? guideOf(e.id).sched : ui.guideSched, T = panelTimes(n, sched, len, e && e.virtual), edited = Object.keys(T.set).length;
   const gd = e ? guideOf(e.id) : {}, own = toLines(gd.topics).length, qs = panelHostQs(gd), per = Math.max(1, Math.round(T.m.host / (Math.max(1, qs.length) * T.n)));
   let at = 0;
   const tr = ([k, m, label]) => { const from = at; at += m; const v = k === 'talk' ? T.m.talk : m;
@@ -7878,16 +7973,16 @@ function panelSchedule(e, n){
   return `<section class="stack" style="gap:8px"><div class="section-head"><h3>The schedule</h3>${edited ? `<button class="btn ghost small" data-act="ps-reset"${e ? ` data-id="${e.id}"` : ''}>Back to suggested</button>` : ''}</div>
     <label style="max-width:16rem">Panelists<input id="guide-target" type="number" min="${PANEL_MIN}" max="${PANEL_MAX}" step="1" inputmode="numeric" value="${T.n}"${e ? ` data-ev="${e.id}"` : ''}>
       <span class="hint">How many you’re aiming for (${PANEL_MIN} to ${PANEL_MAX}). Change it if a different number confirms, and the schedule resizes.</span></label>
-    <div class="table-wrap"><table><tbody>${panelRows(T).map(tr).join('')}<tr><td style="white-space:nowrap">Afterward</td><td>Networking. Panelists stay by their name card or field sign, so students can find them</td><td style="white-space:nowrap">up to 30 min</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><tbody>${T.virt ? vTestRow(e) : ''}${panelRows(T).map(tr).join('')}${T.virt ? '' : '<tr><td style="white-space:nowrap">Afterward</td><td>Networking. Panelists stay by their name card or field sign, so students can find them</td><td style="white-space:nowrap">up to 30 min</td></tr>'}</tbody></table></div>
     <div class="${T.total === len ? 'hint' : 'notice'}"><span><strong>${T.total} of ${len} minutes.</strong> ${T.total === len ? 'Change any number to adjust the schedule by hand.' : T.total > len ? `That’s ${T.total - len} over. Shorten a part, or make the event longer.` : `That leaves ${len - T.total} spare. Lengthen a part, or end early.`}${dur && dur !== PANEL_LEN ? ` Sized for this event’s ${dur} minutes; a panel is usually planned for two hours.` : ''}</span></div>
     <div class="panel stack" style="gap:8px;padding:12px 14px">
       <div><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>Each panelist’s ${T.m.talk} minutes</strong>${own ? ' <span class="tag">Changed</span>' : ''}</span>${e ? `<button class="btn ghost small" data-act="tp-edit" data-id="${e.id}">Edit topics and host questions</button>` : ''}</div>
         ${own ? mdToHtml(toBullets(panelTopics(gd, T.m.talk))) : `<ul style="margin:4px 0 0;padding-left:1.2rem">${panelParts(T.m.talk).map(([l, m]) => `<li>${l} <span class="hint">· about ${halves(m)} min</span></li>`).join('')}</ul>`}
-        <span class="hint">Panelists don’t bring slides. The club shows one slide for each: their name, title, field, and a QR code to their LinkedIn if they agreed.</span></div>
+        <span class="hint">Panelists don’t bring slides. The club shows one slide for each: their name, title, ${T.virt ? 'and field. If they agreed, share their LinkedIn in the chat' : 'field, and a QR code to their LinkedIn if they agreed'}.</span></div>
       ${qs.length ? `<div><strong>Host questions</strong>${typeof gd.hostqs === 'string' ? ' <span class="tag">Changed</span>' : ''} <span class="hint">About ${per === 1 ? 'a minute' : per + ' minutes'} per panelist, starting with a different panelist each time</span><ol style="margin:4px 0 0;padding-left:1.2rem">${qs.map((q, i) => `<li>${mdInline(q)}${i === 1 && typeof gd.hostqs !== 'string' ? ' (optional: cut this first if you’re running behind)' : ''}</li>`).join('')}</ol></div>` : '<div><strong>Host questions</strong> <span class="hint">None for this panel. Set “Host questions” to 0 minutes in the schedule to use the time for something else.</span></div>'}
-      <div><strong>Host notes</strong><ul style="margin:4px 0 0;padding-left:1.2rem"><li>Introduce each panelist briefly, by name and title, and seat them in speaking order, left to right as the audience sees them.</li>
-        <li>Talks are timed. The timekeeper holds up a “1 minute” card, then a “time” card. If a panelist keeps going, step in at their next pause: “Thank you. We’ll come back to that in the questions,” and introduce the next one.</li>
-        <li>Call on the students whose questions were starred, going from one panelist’s field to the next so nobody is left out.</li><li>Keep a few backup questions ready for the live questions.</li><li>If the room goes quiet, wrap up and start the networking early.</li>
+      <div><strong>Host notes</strong><ul style="margin:4px 0 0;padding-left:1.2rem"><li>Introduce each panelist briefly, by name and title${T.virt ? ', in speaking order. Ask everyone but the person talking to mute' : ', and seat them in speaking order, left to right as the audience sees them'}.</li>
+        <li>Talks are timed. The timekeeper ${T.virt ? 'messages the panelist “1 minute” in the chat, then “time.”' : 'holds up a “1 minute” card, then a “time” card.'} If a panelist keeps going, step in at their next pause: “Thank you. We’ll come back to that in the questions,” and introduce the next one.</li>
+        <li>Call on the students whose questions were starred, going from one panelist’s field to the next so nobody is left out.</li><li>Keep a few backup questions ready for the live questions.</li>${T.virt ? '<li>If the questions run out, wrap up early.</li>' : '<li>If the room goes quiet, wrap up and start the networking early.</li>'}
         <li>If a panelist cancels in the last week, change the number of panelists and the schedule resizes. With only two left, run it anyway with longer talks.</li></ul></div>
     </div></section>`;
 }
@@ -7904,7 +7999,7 @@ async function saveGuide(id, patch, msg, quiet){
 const saveGuideQuiet = (id, patch) => saveGuide(id, patch, '', true);
 const GP_STATUS = { '': 'Not invited yet', invited: 'Invited', confirmed: 'Confirmed', declined: 'Declined' };
 const gpName = p => [p.first, p.last].filter(Boolean).join(' ');
-const gpAsks = panel => GM_ASKS.filter(a => !panel || a[0] !== 'slides');
+const gpAsks = (panel, virt) => GM_ASKS.filter(a => !panel || a[0] !== 'slides').map(a => virt ? [a[0], a[1], V_ASK_HAVE[a[0]] || a[2], V_ASKS[a[0]] || a[3]] : a);
 // A contact becomes a person on the list.
 function gpFromContact(c){
   const [first, ...rest] = String(c.name || '').trim().split(/\s+/);
@@ -7913,7 +8008,7 @@ function gpFromContact(c){
 }
 // The list, on the guide: status and what they've sent are changed right here; names and order in the editor.
 function guidePeopleSection(e, isPanel){
-  const people = guidePeople(e.id), ok = people.filter(p => p.status === 'confirmed'), asks = e.cat === 'workshop' ? WS_ASKS : gpAsks(isPanel), noun = isPanel ? 'panelist' : e.cat === 'workshop' ? 'presenter' : 'guest';
+  const people = guidePeople(e.id), ok = people.filter(p => p.status === 'confirmed'), asks = e.cat === 'workshop' ? WS_ASKS : gpAsks(isPanel, e.virtual), noun = isPanel ? 'panelist' : e.cat === 'workshop' ? 'presenter' : 'guest';
   const shown = (e.speakers || []).map(sp => sp.name).join('|'), want = ok.map(gpName).join('|');
   const row = (p, i) => { const pos = p.status === 'confirmed' ? ok.indexOf(p) : -1;
     return `<div class="list-row" style="align-items:flex-start;gap:10px;flex-wrap:wrap"><div style="flex:1 1 14rem;min-width:0">
@@ -7925,7 +8020,7 @@ function guidePeopleSection(e, isPanel){
   return `<section class="stack" style="gap:6px"><div class="section-head"><h3>${isPanel ? 'Panelists' : 'Guests'}</h3><span class="muted">${people.length ? `${ok.length} confirmed${people.length > ok.length ? ` of ${people.length} asked` : ''}` : ''}</span>
       <button class="btn ghost small" data-act="gp-edit" data-id="${e.id}">${people.length ? 'Edit the list' : `Add ${isPanel ? 'panelists' : 'guests'}`}</button></div>
     ${people.length ? `<div>${people.map(row).join('')}</div>` : `<span class="hint">List everyone you’re asking, with a status for each. The emails below go to the people on this list, one email each, and other officers can see who’s already been asked.</span>`}
-    ${isPanel && ok.length > 1 ? '<span class="hint">The numbers are the speaking order, which is also the seating order (left to right as the audience sees them), the name cards, and the slides.</span>' : ''}
+    ${isPanel && ok.length > 1 ? `<span class="hint">The numbers are the speaking order, which is also ${e.virtual ? 'the order of the slides' : 'the seating order (left to right as the audience sees them), the name cards, and the slides'}.</span>` : ''}
     ${ok.length && shown !== want ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="gp-show" data-id="${e.id}">Show the confirmed ${noun}${ok.length === 1 ? '' : 's'} on the event page</button><span class="hint">The event page lists ${(e.speakers || []).length ? 'different names' : 'no guests yet'}.${isPanel ? ' Members pick who their question is for from that list.' : ''}</span></div>` : ''}
   </section>`;
 }
@@ -7969,7 +8064,9 @@ function guideNewModal(type){
     ${ws ? `<label>Kind<select id="gn-kind"><option value="lab">Lab workshop (Bloomberg, Excel)</option><option value="soft">Soft skills (networking, interviewing)</option></select></label>` : ''}
     <div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1 1 10rem">Target date<input id="gn-date" type="date" min="${todayIso()}"></label><label style="flex:1 1 8rem">Start time<input id="gn-start" type="time" value="${panel || ws ? '16:00' : '11:30'}"></label>
       <label style="flex:1 1 8rem">Length (minutes)<input id="gn-len" type="number" min="15" max="480" step="5" inputmode="numeric" value="${panel ? PANEL_LEN : 60}"></label></div>
-    ${ws ? '' : `<div class="hint" style="margin-top:-6px">The length is what gets posted. Networking afterward (up to ${GM_NETWORK} minutes) is extra and isn’t part of the posted time.</div>`}
+    ${ws ? '' : `<div class="hint" style="margin-top:-6px">The length is what gets posted. For in-person events, networking afterward (up to ${GM_NETWORK} minutes) is extra and isn’t part of the posted time.</div>
+    <div class="stack" style="gap:6px"><label class="check"><input type="checkbox" id="gn-virtual" onchange="document.getElementById('gn-join-wrap').hidden = !this.checked"> This event is virtual</label>
+      <label id="gn-join-wrap" hidden>Link to join <span class="hint">(you can add it later)</span><input id="gn-join" type="url" maxlength="2000" placeholder="https://teams.microsoft.com/…"></label></div>`}
     <label>Who’s in charge of planning it<select id="gn-lead">${leadOptions(session)}</select>
       <span class="hint">They own the checklist, are told by email that they’re in charge, and get a reminder the day before each step is due.</span></label>
     ${panel ? `<label style="max-width:16rem">Panelists to aim for<input id="gn-target" type="number" min="${PANEL_MIN}" max="${PANEL_MAX}" step="1" value="5"></label>` : ''}
@@ -8300,10 +8397,10 @@ function leadOptions(sel){
 }
 // Who does what, edited right on the guide: pick who's on each role (saved as you pick), and change, add, or remove roles.
 function guideRolesSection(e, isPanel){
-  const usual = usualRoles(), mine = e ? rolesOf(e.id) : [];
+  const usual = usualRoles(e), mine = e ? rolesOf(e.id) : [], by = e && e.virtual ? 'join by ' : 'arrive by ';
   if (!e || !mine.length) return `<section class="stack" style="gap:6px" id="guide-roles"><div class="section-head"><h3>Who does what</h3></div>
       ${e ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn small" data-act="gr-usual" data-id="${e.id}">Use these roles for this event</button><button class="btn ghost small" data-act="gr-add" data-id="${e.id}">+ Add a role</button><span class="hint">Then pick who’s on each one, right here.</span></div>` : ''}
-      ${ROLE_PHASES.map(([ph, label]) => { const rs = usual.filter(r => r.phase === ph && (!e || roleFits(r, e))); return rs.length ? `<div class="eyebrow" style="margin-top:6px">${label}</div><div>${rs.map(r => { const two = isPanel && /guide/i.test(r.name); return `<div class="list-row" style="align-items:flex-start"><div style="min-width:0"><div class="ev-title">${esc(r.name)} <span class="hint">· ${two ? '2 people · ' : (+r.qty || 1) > 1 ? r.qty + ' people · ' : ''}${e ? 'arrive by ' + esc(roleArriveAt(e, r.arrive)) : (r.arrive ? r.arrive + ' min early' : 'at the start')}</span></div><div class="ev-sub">${esc(two ? PANEL_GUIDE_DUTIES : r.duties || '')}</div></div></div>`; }).join('')}</div>` : ''; }).join('')}
+      ${ROLE_PHASES.map(([ph, label]) => { const rs = usual.filter(r => r.phase === ph && (!e || roleFits(r, e))); return rs.length ? `<div class="eyebrow" style="margin-top:6px">${phaseLabel(e, label)}</div><div>${rs.map(r => { const two = isPanel && /guide/i.test(r.name); return `<div class="list-row" style="align-items:flex-start"><div style="min-width:0"><div class="ev-title">${esc(r.name)} <span class="hint">· ${two ? '2 people · ' : (+r.qty || 1) > 1 ? r.qty + ' people · ' : ''}${e ? by + esc(roleArriveAt(e, r.arrive)) : (r.arrive ? r.arrive + ' min early' : 'at the start')}</span></div><div class="ev-sub">${esc(two ? PANEL_GUIDE_DUTIES : r.duties || '')}</div></div></div>`; }).join('')}</div>` : ''; }).join('')}
       <span class="hint">Officers on a role get their instructions by email the day before.</span></section>`;
   const staff = staffEmails().map(x => [x, userName(x)]).sort((a, b) => a[1].localeCompare(b[1]));
   const who = sel => '<option value="">Open</option>' + (sel && !staff.some(([em]) => em === sel) ? `<option value="${esc(sel)}" selected>${esc(userName(sel))} (volunteer)</option>` : '') + staff.map(([em, n]) => `<option value="${esc(em)}" ${em === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -8319,13 +8416,13 @@ function guideRolesSection(e, isPanel){
         <span class="hint">${VOL_OFFICER_ONLY.test(r.name || '') ? 'This role stays with officers, so it can’t be opened to volunteers.' : 'Open to volunteers: how many of these spots members can sign up for on the event page. They earn bonus points once an officer confirms they did the job.'}</span>
         <textarea class="gr-duties" placeholder="What they do" aria-label="What they do" maxlength="600" style="min-height:72px">${esc(r.duties || '')}</textarea>
         <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-act="gr-save" data-id="${e.id}" data-i="${i}">Save</button><button class="btn ghost small" data-act="gr-cancel">Cancel</button><button class="btn ghost small" data-act="gr-rm" data-id="${e.id}" data-i="${i}" style="margin-left:auto">Remove this role</button></div></div>`
-    : `<div class="list-row" style="align-items:flex-start;gap:10px"><div class="stack" style="min-width:0;flex:1;gap:4px"><div class="ev-title">${esc(r.name)} <span class="hint">· ${(+r.qty || 1) > 1 ? r.qty + ' people · ' : ''}arrive by ${esc(roleArriveAt(e, r.arrive))}${+r.open ? ` · ${r.open} open to volunteers` : ''}</span></div>
+    : `<div class="list-row" style="align-items:flex-start;gap:10px"><div class="stack" style="min-width:0;flex:1;gap:4px"><div class="ev-title">${esc(r.name)} <span class="hint">· ${(+r.qty || 1) > 1 ? r.qty + ' people · ' : ''}${by}${esc(roleArriveAt(e, r.arrive))}${+r.open ? ` · ${r.open} open to volunteers` : ''}</span></div>
         ${r.duties ? `<div class="ev-sub">${esc(r.duties)}</div>` : ''}
         <div class="row" style="gap:6px;flex-wrap:wrap">${Array.from({ length: Math.min(20, +r.qty || 1) }, (_, k) => `<select class="gr-who" data-ev="${e.id}" data-i="${i}" aria-label="${esc(r.name)}, person ${k + 1}" style="flex:0 1 14rem;min-width:9rem">${who((r.officers || [])[k])}</select>`).join('')}</div></div>
         <button class="btn ghost small" data-act="gr-edit" data-id="${e.id}" data-i="${i}">Edit</button></div>`;
   return `<section class="stack" style="gap:6px" id="guide-roles"><div class="section-head"><h3>Who does what</h3><span class="muted">${filled} of ${spots} spots filled</span></div>
       <span class="hint">Pick who’s on each role; it saves as you pick. Officers on a role get their instructions and arrival time by email the day before, and are RSVP’d automatically.</span>
-      ${ROLE_PHASES.map(([ph, label]) => { const l = mine.map((r, i) => [r, i]).filter(([r]) => r.phase === ph); return l.length ? `<div class="eyebrow" style="margin-top:6px">${label}</div><div>${l.map(([r, i]) => row(r, i)).join('')}</div>` : ''; }).join('')}
+      ${ROLE_PHASES.map(([ph, label]) => { const l = mine.map((r, i) => [r, i]).filter(([r]) => r.phase === ph); return l.length ? `<div class="eyebrow" style="margin-top:6px">${phaseLabel(e, label)}</div><div>${l.map(([r, i]) => row(r, i)).join('')}</div>` : ''; }).join('')}
       <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small" data-act="gr-add" data-id="${e.id}">+ Add a role</button>${more ? `<button class="btn ghost small" data-act="gr-usual" data-id="${e.id}">Add the usual roles that are missing</button>` : ''}<button class="btn ghost small" data-act="roles-edit" data-id="${e.id}">Reorder, or change who takes seats</button></div></section>`;
 }
 // The events an officer is running: they were put in charge of it, or most of its unfinished checklist is theirs.
@@ -8374,8 +8471,8 @@ function guideEditModal(id){
     <label>Title<input id="ge-title" maxlength="120" value="${esc(e.title)}"></label>
     <div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1 1 10rem">Date<input id="ge-date" type="date" value="${esc(e.date)}"></label><label style="flex:1 1 8rem">Start time<input id="ge-start" type="time" value="${esc(String(e.start || '').slice(0, 5))}"></label>
       <label style="flex:1 1 8rem">Length (minutes)<input id="ge-len" type="number" min="15" max="480" step="5" inputmode="numeric" value="${evDur(e) || (e.cat === 'panel' ? PANEL_LEN : 60)}"></label></div>
-    <div class="hint" style="margin-top:-6px">The length is what gets posted. Networking afterward (up to ${GM_NETWORK} minutes) is extra.${e.cat === 'panel' ? ' The panel schedule resizes to fit it.' : ''}</div>
-    <div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:2 1 14rem">Location<input id="ge-loc" maxlength="200" value="${esc(e.loc)}" placeholder="Building and room" ${e.virtual ? 'disabled' : ''}>${e.virtual ? '<span class="hint">Change the link to join in the event editor.</span>' : ''}</label><label style="flex:1 1 8rem">RSVP maximum<input id="ge-cap" type="number" min="0" inputmode="numeric" value="${e.cap || 0}"><span class="hint">0 means no limit</span></label></div>
+    <div class="hint" style="margin-top:-6px">The length is what gets posted.${e.virtual ? '' : ` Networking afterward (up to ${GM_NETWORK} minutes) is extra.`}${e.cat === 'panel' ? ' The panel schedule resizes to fit it.' : ''}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap">${e.virtual ? `<label style="flex:2 1 14rem">Link to join<input id="ge-join" type="url" maxlength="2000" value="${esc(e.joinUrl || '')}" placeholder="https://teams.microsoft.com/…"><span class="hint">Only officers, the speakers, and people who RSVP’d can see it.</span></label>` : `<label style="flex:2 1 14rem">Location<input id="ge-loc" maxlength="200" value="${esc(e.loc)}" placeholder="Building and room"></label>`}<label style="flex:1 1 8rem">RSVP maximum<input id="ge-cap" type="number" min="0" inputmode="numeric" value="${e.cap || 0}"><span class="hint">0 means no limit</span></label></div>
     <label>Description <span class="hint">What members read on the event page.</span><textarea id="ge-desc" style="min-height:130px" maxlength="4000">${esc(e.desc || '')}</textarea></label>
     <div class="err" id="ge-err"></div>
     <div class="row" style="gap:8px"><button class="btn" data-act="ge-save" data-id="${e.id}">Save</button><button class="btn ghost" data-act="close">Cancel</button></div>`}</div>`);
@@ -8441,8 +8538,21 @@ function wsItems(kind, outside){
 }
 // Opens an event's guide from the lists of events. Guides stay available until 2 weeks after the event.
 const guideBtn = e => GUIDE_CATS.includes(e.cat) && !hostedElsewhere(e) && shiftDay(e.date, 14) >= todayIso() ? `<button class="btn ghost small" data-act="guide-open" data-id="${e.id}">Event guide</button>` : '';
-const stepKey = (STEPS, i) => STEPS[i][4] === 'page' ? 'page' : i - (STEPS.slice(0, i).some(st => st[4] === 'page') ? 1 : 0);   // where a step's "done" is kept; the page step came later
-const stepsFor = e => e.cat === 'panel' ? PANEL_STEPS : e.cat === 'workshop' ? wsSteps(wsKind(e), !!guideOf(e.id).outside) : GUIDE_STEPS;
+const stepKey = (STEPS, i) => STEPS[i][4] === 'page' ? 'page' : STEPS === V_GUIDE_STEPS || STEPS === V_PANEL_STEPS ? 'v' + i : i - (STEPS.slice(0, i).some(st => st[4] === 'page') ? 1 : 0);   // where a step's "done" is kept; the page step came later
+const stepsIn = (panel, virt) => panel ? (virt ? V_PANEL_STEPS : PANEL_STEPS) : virt ? V_GUIDE_STEPS : GUIDE_STEPS;
+const stepsFor = e => e.cat === 'workshop' ? wsSteps(wsKind(e), !!guideOf(e.id).outside) : stepsIn(e.cat === 'panel', e.virtual);
+// An event that was switched to virtual (or back) after its checklist or roles were made: what no longer fits, and what's missing.
+// Finished tasks and roles someone is already on are left alone.
+function guideSwap(e){
+  if (!hasSpkPage(e) || hostedElsewhere(e) || isPast(e)) return null;
+  const panel = e.cat === 'panel', want = stepTasks(stepsIn(panel, e.virtual)), old = stepTasks(stepsIn(panel, !e.virtual)), has = (l, x) => l.some(([tt]) => tt === x), mine = db.tasks.filter(x => x.eventId === e.id);
+  const drop = mine.filter(x => !x.done && has(old, x.title) && !has(want, x.title)), add = drop.length ? want.filter(([tt]) => !mine.some(x => x.title === tt)) : [];
+  const name = r => String(r.name || '').trim().toLowerCase(), roles = rolesOf(e.id), wr = usualRoles(e).filter(r => roleFits(r, e)), or = usualRoles({ ...e, virtual: !e.virtual }), gone = roles.filter(r => !(r.officers || []).some(Boolean) && or.some(x => name(x) === name(r)) && !wr.some(x => name(x) === name(r)));
+  // Roles on both lists (like the MC) get the other version's instructions, unless an officer rewrote them.
+  const redo = new Map(); roles.forEach(r => { const was = or.find(x => name(x) === name(r)), now = wr.find(x => name(x) === name(r)); if (was && now && was.duties !== now.duties && r.duties === was.duties) redo.set(r.name, now.duties); });
+  const addR = gone.length || redo.size ? wr.filter(x => !roles.some(r => name(r) === name(x))) : [];
+  return drop.length || gone.length || redo.size ? { drop, add, gone, addR, redo } : null;
+}
 const wsDoorDuties = e => `Stand at the door. Each person scans the check-in QR code and checks in, then shows you their screen saying they’re checked in before they go in. People who RSVP’d go first${wsKind(e) === 'lab' && e.cap ? `; there are ${e.cap} seats, and up to ${WS_EXTRA} more people can share a terminal` : ''}.`;
 const roleFits = (p, e) => (!p.guest || GUEST_CATS.includes(e.cat)) && !(e.cat === 'workshop' && /food|mic runner/i.test(p.name || ''));
 // The workshop's own settings, on its guide.
@@ -8465,7 +8575,7 @@ function guideBody(){
   const e = ui.guideEv === '' ? null : (picked || evs.find(x => !isPast(x)) || evs[0] || null);
   const g = e ? guideOf(e.id) : {}, people = e ? guidePeople(e.id) : [], confirmed = people.filter(p => p.status === 'confirmed');
   const n = e ? (people.length ? confirmed.length : (e.speakers || []).length || eventGuests(e.id).length) : 0;
-  const kind = isWs ? (e ? wsKind(e) : 'lab') : '', STEPS = isPanel ? PANEL_STEPS : isWs ? wsSteps(kind, !!g.outside) : GUIDE_STEPS, items = isPanel ? panelItems(n) : isWs ? wsItems(kind, !!g.outside) : guideItems(n), who = isPanel ? 'panel' : isWs ? 'workshop' : 'guest speaker';
+  const kind = isWs ? (e ? wsKind(e) : 'lab') : '', virt = !!(e && e.virtual && !isWs), swap = e ? guideSwap(e) : null, STEPS = isWs ? wsSteps(kind, !!g.outside) : stepsIn(isPanel, virt), items = virt ? vItems(isPanel) : isPanel ? panelItems(n) : isWs ? wsItems(kind, !!g.outside) : guideItems(n), who = isPanel ? 'panel' : isWs ? 'workshop' : 'guest speaker';
   const target = isPanel ? panelPlan(e ? (g.target || n) : ui.guideTarget).n : 0;
   const tasks = e ? db.tasks.filter(t => t.eventId === e.id) : [], done = tasks.filter(t => t.done).length;
   // Who runs the event: whoever owns most of its unfinished steps.
@@ -8502,13 +8612,13 @@ function guideBody(){
           return back + `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn small" data-act="post-preview" data-id="${e.id}">${presidentsList().includes(session) ? 'Preview and post it' : back ? 'Preview and send it to a president again' : 'Preview and send to a president'}</button><button class="btn ghost small" data-act="guide-edit" data-id="${e.id}">Edit the details and description</button></div>`; })() : ''}
         ${extra === 'flyer' ? (e ? flyerChecklist(e) : '<span class="hint">Pick an event above to make its flyers.</span>') : ''}
         ${extra === 'count' && e ? `<div class="hint"><strong>${n} panelist${n === 1 ? '' : 's'} confirmed</strong>, aiming for ${target}. ${n < PANEL_MIN ? 'That’s fewer than three: run it as a guest speaker event, or move the date.' : n < target ? 'Enough to go ahead. Set the number of panelists to ' + n + ' once you stop inviting.' : 'You’ve reached your number.'}</div>` : ''}
-        ${extra === 'roles' && e ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="gr-go">${mine.length ? 'Go to the roles' : 'Assign roles'}</button><span class="hint">${mine.length ? `${filled} of ${spots} spots filled` : 'No roles set up for this event yet.'}${isPanel && mine.length && guides < 2 ? ` <strong>${guides ? 'The second guide isn’t assigned yet.' : 'No guides are assigned yet. A panel needs two.'}</strong>` : ''}${isWs && !mine.some(r => /check.?in|door/i.test(r.name) && (r.officers || []).filter(Boolean).length) ? ' <strong>Nobody is on the door yet.</strong>' : ''}</span></div>` : ''}
+        ${extra === 'roles' && e ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="gr-go">${mine.length ? 'Go to the roles' : 'Assign roles'}</button><span class="hint">${mine.length ? `${filled} of ${spots} spots filled` : 'No roles set up for this event yet.'}${isPanel && !virt && mine.length && guides < 2 ? ` <strong>${guides ? 'The second guide isn’t assigned yet.' : 'No guides are assigned yet. A panel needs two.'}</strong>` : ''}${isWs && !mine.some(r => /check.?in|door/i.test(r.name) && (r.officers || []).filter(Boolean).length) ? ' <strong>Nobody is on the door yet.</strong>' : ''}</span></div>` : ''}
         ${mail ? (e ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="guest-mail" data-id="${e.id}" data-tpl="${mail}">${isPanel ? 'Write these emails' : 'Write this email'}</button>${sentTo(mail) ? `<span class="hint">Sent to ${sentTo(mail)} so far</span>` : ''}</div>` : '<span class="hint">Pick an event above to write this email.</span>') : ''}
         ${l.length ? `<div class="stack" style="gap:4px">${l.map(t => `<label style="display:flex;flex-direction:row;gap:10px;align-items:flex-start;font-weight:400"><input type="checkbox" class="guide-task" data-id="${t.id}" ${(extra === 'post' ? fin : t.done) ? 'checked' : ''} ${extra === 'post' || (extra === 'flyer' && !t.done && flyMissing(e.id).length) ? 'disabled' : ''} style="width:auto;flex:none;margin-top:4px"><span${(extra === 'post' ? fin : t.done) ? ' style="text-decoration:line-through"' : ''}>${esc(t.title)}${t.who && t.who !== runner ? ` <span class="hint">· ${esc(userName(t.who))}</span>` : ''}</span></label>`).join('')}</div>` : ''}
         ${e && extra === 'post' ? (fin ? '' : '<span class="hint">This step marks itself done when a president posts the event.</span>') : e && extra === 'flyer' && !fin && flyMissing(e.id).length ? '' : e ? `<div><button class="btn ${fin ? 'ghost ' : ''}small" data-act="step-done" data-id="${e.id}" data-i="${i}" data-on="${fin ? 0 : 1}">${fin ? 'Mark as not done' : 'Mark as done'}</button></div>` : ''}
       </div></div>`; };
   return `<div class="stack" style="gap:18px">
-    <p class="muted" style="margin:0">How the WFA runs a ${isWs ? 'workshop' : who + ' event'}: what to send and when, who does what, and what to bring. Pick an event and the dates, numbers, and emails fill in for it.</p>
+    <p class="muted" style="margin:0">How the WFA runs a ${isWs ? 'workshop' : who + ' event'}: what to send and when, who does what, and what to ${virt ? 'have ready' : 'bring'}. Pick an event and the dates, numbers, and emails fill in for it.</p>
     <label style="max-width:16rem">Guide<select id="guide-type"><option value="guest_speaker" ${type === 'guest_speaker' ? 'selected' : ''}>Guest speaker</option><option value="panel" ${isPanel ? 'selected' : ''}>Panel</option><option value="workshop" ${isWs ? 'selected' : ''}>Workshop</option></select></label>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="copy-text" data-text="${guideLink(guideSlug(type))}" data-label="Link to the ${isWs ? 'workshop' : isPanel ? 'panel' : 'guest speaker'} guide copied">Copy link to this guide</button><span class="hint">Only officers can open it.</span></div>
     <label style="max-width:40rem">Event<select id="guide-ev"><option value="">New event</option>${evs.map(x => `<option value="${x.id}" ${e && x.id === e.id ? 'selected' : ''}>${fmtDay(x.date)} · ${esc(x.title)}${x.draft ? ' (draft)' : ''}${isPast(x) ? ' (past)' : ''}</option>`).join('')}</select>
@@ -8525,16 +8635,18 @@ function guideBody(){
           <button class="btn small" data-act="plan-template" data-guide="1" data-id="${e.id}">Create the checklist</button></div>
           <span class="hint">This turns the steps below into a checklist with due dates, which you tick off right on each step. The officer running the event gets a reminder the day before each one is due.</span>`}
     </section>` : ''}
+    ${swap ? `<div class="notice stack" style="gap:8px"><span><strong>${virt ? 'This event is virtual now' : 'This event is in person now'}, but ${swap.drop.length ? 'its checklist' : 'its list of roles'} still has ${virt ? 'in-person' : 'virtual'} ${swap.drop.length ? 'steps' : 'ones'}.</strong> Updating swaps out ${[swap.drop.length ? `${swap.drop.length} unfinished step${swap.drop.length === 1 ? '' : 's'}` : '', swap.gone.length ? `${swap.gone.length} role${swap.gone.length === 1 ? '' : 's'} nobody is on` : '', swap.redo.size ? `the instructions for ${[...swap.redo.keys()].join(' and ')}` : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ', and $1')}. Finished steps and filled roles stay.</span><div><button class="btn small" data-act="guide-swap" data-id="${e.id}">Update for ${virt ? 'a virtual' : 'an in-person'} event</button></div></div>` : ''}
+    ${virt && !e.joinUrl && !isPast(e) ? `<div class="notice"><span><strong>There’s no link to join yet.</strong> Add it under Edit details. The speaker page, the 1-week email, and everyone who RSVPs need it.</span></div>` : ''}
     ${e && isWs ? wsBox(e) : ''}
     ${e && (!isWs || g.outside) ? guidePeopleSection(e, isPanel) : ''}
     ${isPanel ? panelSchedule(e, target) : isWs ? '' : guestSchedule(e)}
     <section class="stack" style="gap:6px"><div class="section-head"><h3>How to plan</h3></div><div>${STEPS.map(step).join('')}</div></section>
-    <section class="stack" style="gap:6px"><div class="section-head"><h3>What to bring</h3>${e ? `<span class="muted">${items.filter(([k]) => tick.includes(k)).length} of ${items.length} packed</span>` : ''}</div>
+    <section class="stack" style="gap:6px"><div class="section-head"><h3>${virt ? 'What to have ready' : 'What to bring'}</h3>${e ? `<span class="muted">${items.filter(([k]) => tick.includes(k)).length} of ${items.length} ${virt ? 'ready' : 'packed'}</span>` : ''}</div>
       ${e ? `<div class="stack" style="gap:6px">${items.map(([k, label]) => `<label style="display:flex;flex-direction:row;gap:10px;align-items:flex-start;font-weight:400"><input type="checkbox" class="pack-item" data-ev="${e.id}" data-k="${k}" ${tick.includes(k) ? 'checked' : ''} style="width:auto;flex:none;margin-top:4px"><span>${label}</span></label>`).join('')}</div><span class="hint">Ticks are saved on this device only.</span>`
         : `<ul style="margin:0;padding-left:1.2rem">${items.map(([, label]) => `<li>${label}</li>`).join('')}</ul>`}</section>
     ${guideRolesSection(e, isPanel)}
     <section class="stack" style="gap:6px"><div class="section-head"><h3>People to know</h3></div>
-      <div>${GUIDE_PEOPLE.map(([name, title, what]) => `<div class="list-row"><div style="min-width:0"><div class="ev-title">${name}</div><div class="ev-sub">${title}. ${what}</div></div></div>`).join('')}</div></section>
+      <div>${GUIDE_PEOPLE.map(([name, title, what]) => [name, title, virt ? what.replace('Reserves the room, orders the food, and sends', 'Sends') : what]).map(([name, title, what]) => `<div class="list-row"><div style="min-width:0"><div class="ev-title">${name}</div><div class="ev-sub">${title}. ${what}</div></div></div>`).join('')}</div></section>
     ${designSection(e)}
   </div>`;
 }
@@ -9426,6 +9538,7 @@ function pickedNote(e){
 // Officer roles for an event (95-event-roles.sql): the job, how early to arrive, how many people, and who's on it.
 // Officers on a role get their instructions in an automatic email the day before (auto-emails.ts).
 const ROLE_PHASES = [['before', 'Before people arrive'], ['during', 'During the event'], ['after', 'After the event']];
+const phaseLabel = (e, label) => e && e.virtual ? label.replace('arrive', 'join') : label;
 const ROLE_ARRIVE = [0, 5, 10, 15, 20, 30, 45, 60, 90];
 // The usual roles: [phase, name, minutes early, how many, what they do, guest events only]
 // A panel has two guides: one takes the first group up, the other keeps the door.
@@ -9443,7 +9556,15 @@ const ROLE_PRESETS = [
   ['after', 'Cleanup crew', 0, 2, 'Stay after to clear trash and leftover food, take down the signs, and reset the room.'],
 ];
 // The usual roles officers have saved (role_presets), or the built-in list above.
-function usualRoles(){ return db.rolePresets || ROLE_PRESETS.map(([phase, name, arrive, qty, duties, guest]) => ({ phase, name, arrive, qty, duties, guest: !!guest })); }
+// [same shape as ROLE_PRESETS] A virtual event's usual roles.
+const V_ROLE_PRESETS = [
+  ['before', 'Call host', 20, 1, 'Open the call 20 minutes early and run the tech check with the speakers: sound, camera, and sharing slides. Let people in, keep everyone but the speaker muted, and share the club’s slides. Record only if the speakers said yes. At the end, save the attendance list and the chat.'],
+  ['during', 'MC', 15, 1, 'Welcome everyone, give a quick WFA plug, and introduce the speakers with their short bios. Ask the pre-submitted questions first, then the ones from the chat. Close by thanking the speakers.', true],
+  ['during', 'Chat moderator', 15, 1, 'Watch the chat and pass the best questions to the MC. Help anyone who can’t hear or see. Post the speakers’ LinkedIn links if they agreed. Near the end, post the check-in code and ask everyone to type one thing they learned.'],
+  ['during', 'Timekeeper', 10, 1, 'Message the speaker in the chat at 10 minutes, 5 minutes, and time, so the event ends on time.'],
+  ['during', 'Screenshots / social', 10, 1, 'If the speakers said it’s okay, take a few screenshots for the thank-you post on LinkedIn. Skip the chat and anything private.']
+];
+function usualRoles(e){ if (e && e.virtual) return V_ROLE_PRESETS.map(([phase, name, arrive, qty, duties, guest]) => ({ phase, name, arrive, qty, duties, guest: !!guest })); return db.rolePresets || ROLE_PRESETS.map(([phase, name, arrive, qty, duties, guest]) => ({ phase, name, arrive, qty, duties, guest: !!guest })); }
 function rolesOf(id){ return (db.roles || {})[id] || []; }
 // Member volunteers. Roles that need officer access or represent the club to guests stay with officers.
 const VOL_OFFICER_ONLY = /check.?in|\bmc\b|guide|host|lead/i;
@@ -9462,12 +9583,12 @@ function volunteerBox(e){
   if (!mine && !open.length) return '';
   const late = evStartMs(e) - Date.now() < 48 * 36e5;
   if (mine){ const r = roles.find(x => x.role === mine.role) || {};
-    return `<div class="panel stack" style="gap:8px"><div><strong>You’re volunteering: ${esc(mine.role)}</strong><div class="hint">Arrive by ${esc(roleArriveAt(e, r.arrive))}. You’ll get your instructions by email the day before, and ${mine.bonus} bonus points once an officer confirms you did the job.</div></div>
+    return `<div class="panel stack" style="gap:8px"><div><strong>You’re volunteering: ${esc(mine.role)}</strong><div class="hint">${e.virtual ? 'Join' : 'Arrive'} by ${esc(roleArriveAt(e, r.arrive))}. You’ll get your instructions by email the day before, and ${mine.bonus} bonus points once an officer confirms you did the job.</div></div>
       ${r.duties ? `<div class="ev-sub" style="white-space:pre-wrap">${esc(r.duties)}</div>` : ''}
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="vol-cancel" data-id="${e.id}">Give up my spot</button><span class="hint">${late ? 'It’s less than 48 hours away. Giving it up now pauses volunteering for you until next semester, and not coming pauses it for a year.' : 'No penalty if you give it up at least 48 hours before the event.'}</span></div></div>`; }
   const why = v.block && VOL_ERR[v.block];
   return `<div class="panel stack" style="gap:10px"><div><strong>Volunteer at this event</strong><div class="hint">Help run it and earn bonus points on top of the event’s own. You’ll get instructions by email the day before.</div></div>
-    ${open.map(r => `<div class="role-card"><div class="row" style="justify-content:space-between;gap:4px 10px;align-items:baseline;flex-wrap:wrap"><strong>${esc(r.role)} <span class="hint">· +${r.bonus} points</span></strong><span class="hint">Arrive by ${esc(roleArriveAt(e, r.arrive))}${r.arrive ? ` (${r.arrive} min early)` : ''}</span></div>
+    ${open.map(r => `<div class="role-card"><div class="row" style="justify-content:space-between;gap:4px 10px;align-items:baseline;flex-wrap:wrap"><strong>${esc(r.role)} <span class="hint">· +${r.bonus} points</span></strong><span class="hint">${e.virtual ? 'Join' : 'Arrive'} by ${esc(roleArriveAt(e, r.arrive))}${r.arrive ? ` (${r.arrive} min early)` : ''}</span></div>
       ${r.duties ? `<div class="ev-sub" style="white-space:pre-wrap">${esc(r.duties)}</div>` : ''}
       <div class="ev-sub row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="role-open">${r.left} spot${r.left === 1 ? '' : 's'} open</span>${v.block ? '' : `<button class="btn ghost small" data-act="vol-join" data-id="${e.id}" data-role="${esc(r.role)}">Volunteer</button>`}</div></div>`).join('')}
     <span class="hint">${why ? `<strong>${why}</strong>` : 'If you can’t make it, give up your spot at least 48 hours before. Later than that pauses volunteering for you until next semester, and not coming pauses it for a year.'}</span></div>`;
@@ -9476,7 +9597,7 @@ function roleArriveAt(e, mins){
   const [h, m] = String(e.start || '00:00').split(':').map(Number), t = Math.max(0, h * 60 + m - (+mins || 0));
   return fmtTime(String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'));
 }
-function roleWhen(e, r){ return r.arrive ? `Arrive by ${roleArriveAt(e, r.arrive)} (${r.arrive} min early)` : `Arrive by ${fmtTime(e.start)} (the start)`; }
+function roleWhen(e, r){ const by = e.virtual ? 'Join by' : 'Arrive by'; return r.arrive ? `${by} ${roleArriveAt(e, r.arrive)} (${r.arrive} min early)` : `${by} ${fmtTime(e.start)} (the start)`; }
 function roleCard(e, r, i){
   const who = (r.officers || []).filter(Boolean), qty = +r.qty || 1, open = Math.max(0, qty - who.length), me = who.includes(session), live = !isPast(e), vols = r.vols || [], vl = volLeft(r);
   const log = x => (db.volLog || []).find(v => v.event_id === e.id && String(v.email).toLowerCase() === String(x).toLowerCase()) || {};
@@ -9494,7 +9615,7 @@ function rolesPanel(e){
   const rs = rolesOf(e.id), open = rs.reduce((n, r) => n + Math.max(0, (+r.qty || 1) - (r.officers || []).filter(Boolean).length), 0);
   return `<div class="panel stack" style="gap:10px;padding:12px 14px"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>Officer roles${rs.length ? ` <span class="hint">(${open ? open + ' open' : 'all filled'})</span>` : ''}</strong>
       ${isPast(e) ? '' : `<button class="btn ghost small" data-act="roles-edit" data-id="${e.id}">${rs.length ? 'Edit roles' : 'Add roles'}</button>`}</div>
-    ${rs.length ? ROLE_PHASES.map(([p, label]) => { const l = rs.map((r, i) => [r, i]).filter(([r]) => r.phase === p); return l.length ? `<div class="stack" style="gap:8px"><div class="hint" style="font-weight:600">${label}</div>${l.map(([r, i]) => roleCard(e, r, i)).join('')}</div>` : ''; }).join('')
+    ${rs.length ? ROLE_PHASES.map(([p, label]) => { const l = rs.map((r, i) => [r, i]).filter(([r]) => r.phase === p); return l.length ? `<div class="stack" style="gap:8px"><div class="hint" style="font-weight:600">${phaseLabel(e, label)}</div>${l.map(([r, i]) => roleCard(e, r, i)).join('')}</div>` : ''; }).join('')
       : '<span class="hint">List the jobs for this event (setup, check-in, MC, cleanup…), how early each one should arrive, and which officers are on them. Officers with a role get their instructions and arrival time in an email the day before.</span>'}
     ${(db.volLog || []).filter(v => v.event_id === e.id && v.status === 'late_cancel').map(v => `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="hint">${esc(userName(v.email))} gave up ${esc(v.role)} less than 48 hours before${v.forgiven ? ' (block lifted).' : ', so they can’t volunteer again this semester.'}</span>${v.forgiven ? '' : `<button class="btn ghost small" data-act="vol-forgive" data-id="${e.id}" data-vid="${v.id}">Lift the block</button>`}</div>`).join('')}
     ${rs.length && !isPast(e) ? `<span class="hint">Officers with a role are RSVP’d automatically${e.cap ? (db.roleSeats[e.id] ? ' and take seats from the seat limit' : ', without taking seats from the seat limit') : ''}, and get their instructions and arrival time in an email the day before.</span>` : ''}</div>`;
@@ -9505,7 +9626,7 @@ function rolesModal(keep){
   const back = preset && ui.roleEdBack ? 'ro-back' : 'close';
   const staff = staffEmails().map(x => [x, userName(x)]).sort((a, b) => a[1].localeCompare(b[1]));
   const who = sel => '<option value="">Open</option>' + (sel && !staff.some(([em]) => em === sel) ? `<option value="${esc(sel)}" selected>${esc(userName(sel))} (volunteer)</option>` : '') + staff.map(([em, n]) => `<option value="${esc(em)}" ${em === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
-  const have = new Set(roles.map(r => String(r.name || '').trim().toLowerCase())), more = !preset && usualRoles().some(p => !have.has(String(p.name).toLowerCase()) && (!p.guest || GUEST_CATS.includes(e.cat)));
+  const have = new Set(roles.map(r => String(r.name || '').trim().toLowerCase())), more = !preset && usualRoles(e).some(p => !have.has(String(p.name).toLowerCase()) && (!p.guest || GUEST_CATS.includes(e.cat)));
   const box = document.querySelector('#modal .modal'), top = keep && box ? box.scrollTop : 0;
   showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="${back}" aria-label="Close">×</button>${preset
       ? '<h3 style="margin:0">The usual roles</h3><div class="hint">What “Add the usual roles” fills in on an event. Changing this list doesn’t change events that already have roles.</div>'
@@ -9608,7 +9729,7 @@ function eventOfficerExtras(e){
   if (!hostedElsewhere(e) && e.cat !== 'officer_meeting' && shiftDay(e.date, 14) >= todayIso()){
     const gs = eventGuests(e.id), due = GUEST_MAILS.find(m => m[0] === guestMailDue(e));
     h += `<div class="panel stack" style="gap:6px;padding:12px 14px"><strong>Guest emails</strong>
-      <span class="hint">Ready-made emails for ${gs.length ? (gs.length === 1 ? esc(gs[0].name || gs[0].email) : gs.length + ' external guests') : 'external guests'}: the invitation, the 2-week and 1-week check-ins (with parking and arrival), the final check-in, and the thank-you. Going by the date, the next one is the ${esc(due[1].toLowerCase())}.</span>
+      <span class="hint">Ready-made emails for ${gs.length ? (gs.length === 1 ? esc(gs[0].name || gs[0].email) : gs.length + ' external guests') : 'external guests'}: the invitation, the 2-week and 1-week check-ins (with ${e.virtual ? 'the link to join' : 'parking and arrival'}), the final check-in, and the thank-you. Going by the date, the next one is the ${esc(gmName(due, e).toLowerCase())}.</span>
       <div class="row" style="gap:6px"><button class="btn ghost small" data-act="guest-mail" data-id="${e.id}">Choose an email</button>${['guest_speaker', 'panel'].includes(e.cat) ? `<button class="btn ghost small" data-act="guide-open" data-id="${e.id}">${e.cat === 'panel' ? 'Panel guide' : 'Guest speaker guide'}</button>` : ''}</div></div>`;
   }
   return h;
@@ -11379,7 +11500,7 @@ document.addEventListener('click', async ev => {
       toast(reset ? 'Back to the default checklist' : catName(d.cat) + ' checklist saved'); break; }
     case 'plan-template': {
       const e = evById(id), owner = (t.dataset.guide && (document.getElementById('guide-runner') || {}).value) || session;
-      const rows = (t.dataset.guide ? (e.cat === 'workshop' ? stepTasks(stepsFor(e)) : PLAN_DEFAULTS[e.cat === 'panel' ? 'panel' : 'guest_speaker']) : planTemplate(e.cat)).map(([title, n]) => { let due = shiftDay(e.date, n); if (n < 0 && due < todayIso()) due = todayIso();
+      const rows = (t.dataset.guide || (e.virtual && hasSpkPage(e)) ? stepTasks(stepsFor(e)) : planTemplate(e.cat)).map(([title, n]) => { let due = shiftDay(e.date, n); if (n < 0 && due < todayIso()) due = todayIso();
         return { title, event_id: id, owner, due, done: false }; });
       await act(async () => { must(await sb.from('tasks').insert(rows)); if (t.dataset.guide){ const gd = { ...guideOf(id), lead: owner, ...(owner === session ? { lead_told: owner } : {}) }; (db.guides || (db.guides = {}))[id] = gd; must(await sb.from('event_guides').upsert(guideRow(id, gd))); } await logChange('Added the planning checklist for “' + e.title + '”' + (owner === session ? '' : ', run by ' + userName(owner))); },
         t.dataset.guide ? `Checklist created. ${owner === session ? 'You' : userName(owner)} will get a reminder the day before each step is due.` : 'Checklist added. Assign owners below.');
@@ -11696,7 +11817,7 @@ document.addEventListener('click', async ev => {
     case 'ro-rm': readRoles(); ui.roleEd.roles.splice(+t.dataset.i, 1); rolesModal(true); break;
     case 'ro-move': { readRoles(); const l = ui.roleEd.roles, i = +t.dataset.i, j = i + +t.dataset.d; if (l[j]) [l[i], l[j]] = [l[j], l[i]]; rolesModal(true); break; }
     case 'ro-presets': { readRoles(); const e = evById(ui.roleEd.id), have = new Set(ui.roleEd.roles.map(r => String(r.name || '').trim().toLowerCase()));
-      usualRoles().filter(p => !have.has(String(p.name).toLowerCase()) && (!p.guest || GUEST_CATS.includes(e.cat))).forEach(({ phase, name, arrive, qty, duties }) => { const two = e.cat === 'panel' && /guide/i.test(name); ui.roleEd.roles.push({ phase, name, arrive, qty: two ? 2 : qty, duties: two ? PANEL_GUIDE_DUTIES : duties, officers: [] }); });
+      usualRoles(e).filter(p => !have.has(String(p.name).toLowerCase()) && (!p.guest || GUEST_CATS.includes(e.cat))).forEach(({ phase, name, arrive, qty, duties }) => { const two = e.cat === 'panel' && /guide/i.test(name); ui.roleEd.roles.push({ phase, name, arrive, qty: two ? 2 : qty, duties: two ? PANEL_GUIDE_DUTIES : duties, officers: [] }); });
       const order = ROLE_PHASES.map(p => p[0]); ui.roleEd.roles.sort((a, b) => order.indexOf(a.phase) - order.indexOf(b.phase)); rolesModal(true); break; }
     case 'ro-usual': readRoles(); ui.roleEdBack = ui.roleEd; ui.roleEd = { preset: true, roles: JSON.parse(JSON.stringify(usualRoles())) }; rolesModal(); break;
     case 'ro-back': ui.roleEd = ui.roleEdBack; ui.roleEdBack = null; rolesModal(); break;
@@ -11730,7 +11851,7 @@ document.addEventListener('click', async ev => {
     case 'gr-edit': ui.grEdit = { id, i: +t.dataset.i }; render(); break;
     case 'gr-cancel': ui.grEdit = null; render(); break;
     case 'gr-usual': { const ev = evById(id), roles = JSON.parse(JSON.stringify(rolesOf(id))), have = new Set(roles.map(r => String(r.name || '').trim().toLowerCase())); if (!ev) break;
-      usualRoles().filter(p => !have.has(String(p.name).toLowerCase()) && roleFits(p, ev)).forEach(({ phase, name, arrive, qty, duties }) => { const two = ev.cat === 'panel' && /guide/i.test(name), door = ev.cat === 'workshop' && /check.?in/i.test(name); roles.push({ phase, name, arrive, qty: two ? 2 : qty, duties: two ? PANEL_GUIDE_DUTIES : door ? wsDoorDuties(ev) : duties, officers: [] }); });
+      usualRoles(ev).filter(p => !have.has(String(p.name).toLowerCase()) && roleFits(p, ev)).forEach(({ phase, name, arrive, qty, duties }) => { const two = ev.cat === 'panel' && /guide/i.test(name), door = ev.cat === 'workshop' && /check.?in/i.test(name); roles.push({ phase, name, arrive, qty: two ? 2 : qty, duties: two ? PANEL_GUIDE_DUTIES : door ? wsDoorDuties(ev) : duties, officers: [] }); });
       if (await saveRoles(id, roles, 'Roles added. Pick who’s on each one.')) await logChange(`Added the usual roles to “${ev.title}”`); break; }
     case 'gr-add': { const roles = JSON.parse(JSON.stringify(rolesOf(id))); let name = 'New role', k = 2; while (roles.some(r => r.name === name)) name = 'New role ' + k++;
       roles.push({ phase: 'during', name, arrive: 15, qty: 1, duties: '', officers: [] });
@@ -11757,9 +11878,11 @@ document.addEventListener('click', async ev => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)){ errEl.textContent = 'Pick a date.'; break; }
       if (!/^\d{2}:\d{2}/.test(start)){ errEl.textContent = 'Pick a start time.'; break; }
       const [h, m] = start.split(':').map(Number), endMin = Math.min(23 * 60 + 59, h * 60 + m + len), end = String(Math.floor(endMin / 60)).padStart(2, '0') + ':' + String(endMin % 60).padStart(2, '0'), old = ev.date;
-      const cap = Math.max(0, parseInt(val('ge-cap')) || 0), descr = val('ge-desc');
+      const cap = Math.max(0, parseInt(val('ge-cap')) || 0), descr = val('ge-desc'), join = ev.virtual && val('ge-join') ? jobUrl(val('ge-join')) : '';
+      if (ev.virtual && val('ge-join') && !join){ errEl.textContent = 'Paste the full link to join, like https://teams.microsoft.com/…'; break; }
       closeModal();
       const ok = await act(async () => { must(await sb.from('events').update({ title, date, start_time: start.slice(0, 5), end_time: end, loc, cap, descr }).eq('id', id));
+        if (ev.virtual && join !== (ev.joinUrl || '')) await saveJoinLink(id, join);
         await logChange('Edited the details of “' + title + '”'); }, 'Event details saved');
       const now = evById(id); if (ok && now && now.date !== old) planDateMoved(now, old);
       break; }
@@ -11769,6 +11892,14 @@ document.addEventListener('click', async ev => {
       const l = db.tasks.filter(x => x.eventId === id && (st[6] || []).some(([title]) => title === x.title)), ids = l.filter(x => !!x.done !== on).map(x => x.id);
       if (l.length){ if (ids.length) await quick(() => db.tasks.forEach(x => { if (ids.includes(x.id)) x.done = on; }), async () => { must(await sb.from('tasks').update({ done: on }).in('id', ids)); await logChange((on ? 'Completed' : 'Reopened') + ' the step “' + st[2] + '” for ' + ev.title); }, on ? 'Step marked done' : 'Step reopened'); }
       else { const done = { ...(guideOf(id).done || {}) }; const k = stepKey(stepsFor(ev), i); if (on) done[k] = todayIso(); else delete done[k]; await saveGuide(id, { done }, on ? 'Step marked done' : 'Step reopened'); }
+      break; }
+    case 'guide-swap': { const ev = evById(id), s = ev && guideSwap(ev); if (!s) break;
+      await act(async () => {
+        if (s.add.length) must(await sb.from('tasks').insert(s.add.map(([title, n]) => { let due = shiftDay(ev.date, n); if (n < 0 && due < todayIso()) due = todayIso(); return { title, event_id: id, owner: s.drop[0].who, due, done: false }; })));
+        if (s.drop.length) must(await sb.from('tasks').delete().in('id', s.drop.map(x => x.id)));
+        await logChange(`Updated the checklist and roles of “${ev.title}” for ${ev.virtual ? 'a virtual' : 'an in-person'} event`); }, 'Updated');
+      if (s.gone.length || s.redo.size){ const keep = rolesOf(id).filter(r => !s.gone.some(x => x.name === r.name)).map(r => s.redo.has(r.name) ? { ...r, duties: s.redo.get(r.name) } : r), order = ROLE_PHASES.map(p => p[0]);
+        await saveRoles(id, JSON.parse(JSON.stringify(keep)).concat(s.addR.map(({ phase, name, arrive, qty, duties }) => ({ phase, name, arrive, qty, duties, officers: [] }))).sort((a, b) => order.indexOf(a.phase) - order.indexOf(b.phase)), 'Updated'); }
       break; }
     case 'start-pick': startPickModal(); break;
     case 'start-type': { const c = t.dataset.cat; closeModal();
@@ -11799,11 +11930,14 @@ document.addEventListener('click', async ev => {
       if (!/^\d{2}:\d{2}/.test(start)){ errEl.textContent = 'Pick a start time.'; break; }
       const [h, m] = start.split(':').map(Number), len = Math.max(15, Math.min(480, Math.round(+val('gn-len')) || (panel ? PANEL_LEN : 60))), endMin = Math.min(23 * 60 + 59, h * 60 + m + len), end = String(Math.floor(endMin / 60)).padStart(2, '0') + ':' + String(endMin % 60).padStart(2, '0');
       const wsData = ws ? { kind: val('gn-kind') === 'soft' ? 'soft' : 'lab', presenter: val('gn-presenter'), outside: !!(document.getElementById('gn-outside') || {}).checked, laptop: !!(document.getElementById('gn-laptop') || {}).checked } : null, cap0 = ws ? Math.max(0, parseInt(val('gn-cap')) || 0) : 0;
+      const virt = !ws && !!(document.getElementById('gn-virtual') || {}).checked, join = virt && val('gn-join') ? jobUrl(val('gn-join')) : '';
+      if (virt && val('gn-join') && !join){ errEl.textContent = 'Paste the full link to join, like https://teams.microsoft.com/…'; break; }
       let evId = null; closeModal();
       const made = await act(async () => {
-        evId = must(await sb.from('events').insert({ title, cat: type, date, start_time: start.slice(0, 5), end_time: end, loc: ws && wsData.kind === 'lab' ? 'KB 129 (Fintech Center/Bloomberg Lab)' : 'To be decided', cap: cap0, descr: '', draft: true }).select('id').single()).id;
-        must(await sb.from('tasks').insert((ws ? stepTasks(wsSteps(wsData.kind, wsData.outside)) : PLAN_DEFAULTS[type]).map(([tt, n]) => { let due = shiftDay(date, n); if (n < 0 && due < todayIso()) due = todayIso(); return { title: tt, event_id: evId, owner: lead, due, done: false }; })));
+        evId = must(await sb.from('events').insert({ title, cat: type, date, start_time: start.slice(0, 5), end_time: end, loc: ws && wsData.kind === 'lab' ? 'KB 129 (Fintech Center/Bloomberg Lab)' : virt ? 'Virtual' : 'To be decided', ...(virt ? { is_virtual: true } : {}), cap: cap0, descr: '', draft: true }).select('id').single()).id;
+        must(await sb.from('tasks').insert((ws ? stepTasks(wsSteps(wsData.kind, wsData.outside)) : stepTasks(stepsIn(panel, virt))).map(([tt, n]) => { let due = shiftDay(date, n); if (n < 0 && due < todayIso()) due = todayIso(); return { title: tt, event_id: evId, owner: lead, due, done: false }; })));
         must(await sb.from('event_guides').upsert(guideRow(evId, { lead, ...(lead === session ? { lead_told: lead } : {}), ...(panel ? { target } : {}), ...(ws ? wsData : {}) })));
+        if (join) await saveJoinLink(evId, join);
         await logChange('Started planning “' + title + '”' + (lead === session ? '' : ', run by ' + userName(lead)));
       }, () => `Draft created. ${lead === session ? 'You have' : userName(lead) + ' has'} the checklist.`);
       if (made && evId){ ui.guideType = type; ui.guideEv = evId; render(); window.scrollTo(0, 0); } break; }

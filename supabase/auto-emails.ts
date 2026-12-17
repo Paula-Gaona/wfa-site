@@ -177,6 +177,21 @@ const PREP: Record<string, string[]> = {
   ],
 };
 
+const PREP_VIRTUAL: Record<string, string[]> = {
+  guest_speaker: [
+    'Look up the speaker and their firm on LinkedIn, and come with one or two questions.',
+    'Join a few minutes early from somewhere quiet, and turn your camera on if you can.',
+    'Put your questions in the chat, with your name, year, and major.',
+    'Connect on LinkedIn within a day or two. Thank them, and mention one thing you took away.',
+  ],
+  panel: [
+    'Look up the panelists and their firms on LinkedIn, and come with one or two questions.',
+    'Join a few minutes early from somewhere quiet, and turn your camera on if you can.',
+    'Put your questions in the chat, with your name, year, and major, and say which panelist they are for.',
+    'Connect on LinkedIn within a day or two. Thank them, and mention one thing you took away.',
+  ],
+};
+
 function htmlEmail(bodyHtml: string, button: { label: string; url: string }, footer: string, after = '') {
   return `<div style="font-family:Arial,Helvetica,sans-serif;width:100%;color:#14231a">
   <div style="background:#185C33;color:#ffffff;padding:14px 20px;font-weight:bold;text-align:center;border-bottom:2px solid #D2AC5F">Wolverine Finance Association</div>
@@ -1032,7 +1047,8 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       const dc = DRESS[ev.dress_code || ''], dnote = String(ev.dress_note || '').trim();
       const dressShort = dc || dnote ? [dc ? dc[0] : '', dnote].filter(Boolean).join('. ') : '';
       const prepHtml = () => dressHtml() + tipsHtml();
-      const tipsHtml = () => { const tips = PREP[ev.cat];
+      const tipList = (ev.is_virtual && PREP_VIRTUAL[ev.cat]) || PREP[ev.cat];
+      const tipsHtml = () => { const tips = tipList;
         return tips ? `<p style="margin:16px 0 4px"><strong>Networking tips</strong></p><ul style="margin:0 0 6px;padding-left:20px">${tips.map((x) => `<li>${escHtml(x)}</li>`).join('')}</ul>` : ''; };
       const dressHtml = () => {
         let h = '';
@@ -1044,7 +1060,7 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       };
       const prepText = () => dressText() + tipsText();
       const dressText = () => (dc || dnote) ? `\n\nWHAT TO WEAR${dc ? ': ' + dc[0] + '. ' + dc[1] : ''}` + (dc ? dc[2].map(([w, x]) => `\n- ${w}: ${x}`).join('') : '') + (dnote ? `\n${dnote}` : '') : '';
-      const tipsText = () => { const tips = PREP[ev.cat]; return tips ? `\n\nNETWORKING TIPS` + tips.map((x) => `\n- ${x}`).join('') : ''; };
+      const tipsText = () => { const tips = tipList; return tips ? `\n\nNETWORKING TIPS` + tips.map((x) => `\n- ${x}`).join('') : ''; };
 
       // Officer roles: each officer on one gets their own email the day before (instead of the regular day-before
       // reminder), with what to do, when to arrive, and who's doing what. Roles saved later that day still go out,
@@ -1054,7 +1070,8 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       let crewOut = crew.length > 0 && already.has(ev.id + '|crew_1d');
       if (crew.length && !crewOut && now >= start - DAY && now < start - 3 * HOUR) {
         crewOut = true;
-        const PHASES: [string, string][] = [['before', 'Before people arrive'], ['during', 'During the event'], ['after', 'After the event']];
+        const PHASES: [string, string][] = [['before', ev.is_virtual ? 'Before people join' : 'Before people arrive'], ['during', 'During the event'], ['after', 'After the event']];
+        const arr = ev.is_virtual ? 'join' : 'arrive';
         const at = (r: Role) => fmtTime(start - (Number(r.arrive) || 0) * 60000);
         const early = (r: Role) => Number(r.arrive) ? `${at(r)}, ${r.arrive} minutes early` : `${at(r)}, when it starts`;
         const mine = (email: string) => roles.filter((r) => (r.officers || []).includes(email));
@@ -1065,11 +1082,11 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
         const crewText = PHASES.map(([p, label]) => { const l = roles.filter((r) => r.phase === p); return l.length ? `\n\n${label}:` + l.map((r) => `\n- ${r.name} (${at(r)}): ${who(r)}`).join('') : ''; }).join('');
         const crewFooter = `You're getting this because you're on an officer role for this event. See or change the roles on the event page: <a href="${link}" style="color:#185C33">${link}</a>`;
         jobs.push({ ev, kind: 'crew_1d', subject: `Tomorrow: your role at ${ev.title}`, emailTo: crew, pushTo: [],
-          html: (g, email) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 12px">Thanks for helping with ${escHtml(ev.title)} tomorrow! Please arrive by <strong>${escHtml(arriveBy(email))}</strong>.</p>` +
-            mine(email).map((r) => `<p style="margin:12px 0 4px"><strong>Your role: ${escHtml(r.name)}</strong> (arrive by ${escHtml(early(r))})</p>` + (r.duties ? `<p style="margin:0 0 6px;white-space:pre-wrap">${escHtml(r.duties)}</p>` : '')).join('') +
+          html: (g, email) => htmlEmail(`<p style="margin:0 0 12px">${escHtml(g)}</p><p style="margin:0 0 12px">Thanks for helping with ${escHtml(ev.title)} tomorrow! Please ${arr} by <strong>${escHtml(arriveBy(email))}</strong>.</p>` +
+            mine(email).map((r) => `<p style="margin:12px 0 4px"><strong>Your role: ${escHtml(r.name)}</strong> (${arr} by ${escHtml(early(r))})</p>` + (r.duties ? `<p style="margin:0 0 6px;white-space:pre-wrap">${escHtml(r.duties)}</p>` : '')).join('') +
             `<p style="margin:16px 0 4px"><strong>Who's doing what</strong></p>${crewHtml}<p style="margin:16px 0 8px"><strong>The event</strong></p>${details}${dressHtml()}`, { label: 'View the event', url: link }, crewFooter),
-          text: (g, email) => `${g}\n\nThanks for helping with ${ev.title} tomorrow! Please arrive by ${arriveBy(email)}.` +
-            mine(email).map((r) => `\n\nYOUR ROLE: ${r.name} (arrive by ${early(r)})` + (r.duties ? `\n${r.duties}` : '')).join('') +
+          text: (g, email) => `${g}\n\nThanks for helping with ${ev.title} tomorrow! Please ${arr} by ${arriveBy(email)}.` +
+            mine(email).map((r) => `\n\nYOUR ROLE: ${r.name} (${arr} by ${early(r)})` + (r.duties ? `\n${r.duties}` : '')).join('') +
             `\n\nWHO'S DOING WHAT${crewText}\n\nTHE EVENT\n${when}\n${ev.loc || ''}` + dressText() + `\n\nView the event: ${link}`,
           push: { title: '', body: '', url: link } });
       }
