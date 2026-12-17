@@ -9517,8 +9517,9 @@ function guestClaimBox(e){
 // The link to join a virtual event, for people who signed up (and officers), until it ends.
 function joinBox(e){
   if (!e.virtual || (e.draft && !can('officer')) || isPast(e)) return '';
-  const who = session && (going(e.id).includes(session) || (isCase(e) && e.joinUrl && !can('officer')));
-  if (e.joinUrl) return `<div class="panel stack" style="gap:8px"><strong>Join online</strong><div><a class="btn" href="${esc(e.joinUrl)}" target="_blank" rel="noopener">Join the event</a></div>
+  const tm = isCase(e) ? myTeam(e.id) : null, who = !!session && (going(e.id).includes(session) || !!(tm && tm.status === 'in' && tm.members.some(m => m.me && m.confirmed)));
+  // The database only gives members this link once they sign up. Officers always have it, so member view has to hide it.
+  if (e.joinUrl && (who || can('officer') || !isStaff())) return `<div class="panel stack" style="gap:8px"><strong>Join online</strong><div><a class="btn" href="${esc(e.joinUrl)}" target="_blank" rel="noopener">Join the event</a></div>
     <span class="hint">${who ? 'We’ll email you this link too. Please don’t share it.' : 'Only officers and people who signed up can see this link.'}</span></div>`;
   if (e.regMode === 'link') return '<div class="notice"><span><strong>This event is virtual.</strong> Register on the host’s site to get the link to join.</span></div>';
   if (can('officer')) return '<div class="notice"><span><strong>There’s no link to join yet.</strong> Add it with “Edit event,” and everyone who signed up is emailed it.</span></div>';
