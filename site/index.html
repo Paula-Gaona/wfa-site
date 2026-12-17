@@ -3494,10 +3494,11 @@ function viewSpeaker(){
   return page(eyebrow, esc(x.title), `${pv ? `<div class="notice" style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span style="flex:1 1 16rem"><strong>Preview for officers.</strong> This is what ${pv.name ? esc(pv.name) : panel ? 'a panelist' : 'the speaker'} sees${pvWho && (guidePeople(pvEv).find(p => p.id === pvWho) || {}).status === 'confirmed' ? '' : ' once they’re confirmed and you send their link'}. Nothing can be filled in here.</span><button type="button" class="btn ghost small" data-act="guide-open" data-id="${esc(pvEv)}">Back to the guide</button></div>` : ''}<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
     <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
       ${dressLine(e) ? `<dt>What to wear</dt><dd>${esc(dressLine(e))}</dd>` : ''}<dt>Questions?</dt><dd>${who}</dd></dl></section>
+    ${panel ? fold('What to cover in your talk', cover, true) : fold('What we’d love to hear about', 'These are the main things our students want to hear from you:\n' + GUEST_TOPICS, true)}
     ${(x.questions || []).length ? fold('Questions from students', 'These are the questions students will ask you during the Q&A:\n' + x.questions.map(q => '- ' + String(q).replace(/\s+/g, ' ')).join('\n'), true) : ''}
     ${fold('Schedule', (panel ? panelSched(e, T) : guestSched(e, T)).join('\n'))}
     ${fold('Parking and arrival', panel ? parkingMd(e, 25, 10) : parkingMd(e, 20, 15))}
-    ${fold(panel ? 'What to cover in your talk' : 'Optional outline for your talk', cover)}
+    ${panel ? '' : fold('Optional outline for your talk', cover)}
     <div class="${left.length ? 'notice' : 'panel'}"><span>${left.length ? `<strong>Still to send:</strong><ul style="margin:4px 0 0;padding-left:1.2rem">${left.map(([, what, d]) => `<li>${what.charAt(0).toUpperCase() + what.slice(1)} <span class="hint">· ${by(d)}</span></li>`).join('')}</ul>` : '<strong>We have everything we need.</strong> You can still change anything below until the event.'}</span></div>
     <form id="f-speaker" data-token="${esc(token)}" novalidate><fieldset class="stack" ${pv ? 'disabled inert' : ''} style="gap:16px;border:0;padding:0;margin:0;min-width:0">
       <section class="panel stack" style="gap:12px"><div><h3 style="margin:0">About you</h3><span class="hint">This goes on our flyers and the event page.</span></div>
@@ -5469,6 +5470,11 @@ function panelSched(e, T){
   return panelRows(T).map(([k, m, label]) => { const l = `- **${clockAt(e, at)}:** ${k === 'intro' ? 'The host welcomes everyone and introduces the panel' : k === 'talk' ? `Panelist talks, ${T.m.talk} minutes each` : k === 'arrive' ? 'Students arrive and get food' : label} (${m} min)`; at += m; return l; })
     .concat(`- **${clockAt(e, at)}:** Networking with students (up to ${GM_NETWORK} minutes; please stay as long as your schedule allows)`);
 }
+// What we ask a guest speaker to cover: in the invitation and on their speaker page.
+const GUEST_TOPICS = `- **Your path:** your background and the key decisions that got you where you are
+- **Your work:** what a typical week looks like, what you love about it, and what’s hardest
+- **What mattered most:** the skills, technical and soft, and the relationships that moved your career forward
+- **Your advice:** what students should be doing now, and what you look for when adding someone to your team`;
 function talkOutline(talk){ const t = talkSplit(talk); return `## Optional outline for your presentation
 This is one way to cover the four points above in about ${talk} minutes. Please feel free to approach it differently.
 
@@ -5556,10 +5562,7 @@ ${schedule}
 
 ## Purpose
 We ask each guest to cover four things:
-- **Your path:** your background and the key decisions that got you where you are
-- **Your work:** what a typical week looks like, what you love about it, and what’s hardest
-- **What mattered most:** the skills, technical and soft, and the relationships that moved your career forward
-- **Your advice:** what students should be doing now, and what you look for when adding someone to your team
+${GUEST_TOPICS}
 
 ${talkOutline(talk)}
 
@@ -5578,7 +5581,7 @@ We would be excited to host you.` };
 
 Thank you for agreeing to speak! We’re excited to have you on ${niceDay(e.date)}.
 
-We made a page for you with the schedule, parking, and an optional outline for your talk. It’s also where you can send us what we need:
+We made a page for you with what we’d love to hear about, the schedule, parking, and an optional outline for your talk. It’s also where you can send us what we need:
 
 {page_link}
 
