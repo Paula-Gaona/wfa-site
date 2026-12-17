@@ -11,23 +11,22 @@
 <meta property="og:title" content="Wolverine Finance Association | UVU">
 <meta property="og:description" content="Utah Valley University's student finance organization in the Woodbury School of Business: workshops, guest speakers, case competitions, career fairs, and recruiting help for careers in finance.">
 <meta property="og:url" content="https://wolverinefinanceassociation.org/">
-<meta property="og:image" content="https://wolverinefinanceassociation.org/og-image.png">
+<meta property="og:image" content="https://wolverinefinanceassociation.org/uvu-og-image.png">
 <meta name="twitter:card" content="summary">
-<!-- Site icon (browser tabs, Google search results, phone home screens): the WFA seal -->
-<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
-<link rel="apple-touch-icon" href="/icon-180.png">
+<!-- Site icon (browser tabs, Google search results, phone home screens): the official UVU logo, until WFA has its own UVU mark -->
+<link rel="icon" href="/uvu-icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="/uvu-icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/uvu-icon-180.png">
 <!-- Installable app: its own window and icon on computers, a home-screen app on phones (manifest + sw.js) -->
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="WFA">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#123622">
+<meta name="theme-color" content="#185C33">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Barlow+Condensed:wght@600;700;800&family=Source+Sans+3:wght@400;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
 <style>
 /* Layout: green UVU masthead (brand row + nav row) + market-ticker band, then a single content column (max 1120px) whose views swap by role. */
 :root{
@@ -116,7 +115,7 @@ p{margin:0}
 .tabs .tab-sep{flex:none;width:1px;align-self:stretch;margin:8px 6px;background:var(--line)}
 .seg-toggle{display:inline-flex;border:2px solid rgba(255,255,255,.55);border-radius:var(--radius);overflow:hidden}
 .seg-toggle button{font:inherit;font-size:.85rem;font-weight:700;background:transparent;color:#fff;border:0;padding:4px 11px;cursor:pointer}
-.seg-toggle button[aria-pressed="true"]{background:#fff;color:#1a4026}
+.seg-toggle button[aria-pressed="true"]{background:#fff;color:#185C33}
 .safebar{background:var(--tint);color:var(--ink);border-bottom:3px solid var(--warn);font-weight:600}
 .safebar .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-block:8px}
 .who{display:flex;align-items:center;gap:10px;margin-left:auto}
@@ -160,12 +159,12 @@ p{margin:0}
   .nav-toggle{display:inline-flex!important}
   .head-in{gap:8px!important;padding-block:8px 0!important;row-gap:8px!important}
   .site-head .brand,.who{padding-bottom:8px}
-  .nav.has-staff{margin-top:-8px}
-  .site-head .seal{width:2.4rem!important;height:2.4rem!important}
-  .site-head .brand{flex:1 1 0;min-width:0;gap:8px}
+  .nav.has-staff{margin-top:0;padding-top:8px}
+  .site-head .seal{width:48px!important}
+  .site-head .brand{flex:1 1 0;min-width:0;gap:14px!important}
   .who{flex:none}
-  .site-head .brand-name{font-size:.78rem!important;letter-spacing:.06em!important}
-  .site-head .brand-name small{font-size:.5rem!important;letter-spacing:.18em!important}
+  .site-head .brand-name{font-size:.9rem!important}
+  .site-head .brand-name small{display:none}
   .who .hide-m,.who [data-act="install-any"],.who [data-act="app-refresh"]{display:none!important}
   .cal .cell[data-act]{cursor:pointer}
   .cal .cell[data-act] .cal-ev{pointer-events:none}
@@ -187,7 +186,7 @@ p{margin:0}
 .btn:hover{background:var(--brand-deep);border-color:var(--brand-deep)}
 .btn.ghost{background:transparent;color:var(--brand-text);border-color:var(--line)}
 .btn.ghost:hover{border-color:var(--brand-text)}
-.btn.on-dark{background:#fff;color:#1a4026;border-color:#fff}
+.btn.on-dark{background:#fff;color:#185C33;border-color:#fff}
 .btn.on-dark.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}
 .btn.small{padding:5px 12px;font-size:.88rem}
 .btn.danger{background:transparent;color:var(--danger);border-color:var(--danger)}
@@ -249,8 +248,8 @@ main{padding-block:36px 64px}
 .tag.warn{color:var(--warn)}
 .rsvp-count .tag{white-space:normal;max-width:9.5rem;text-align:center;line-height:1.35;display:inline-block}   /* seat status in event rows wraps instead of squeezing the title */
 .grid3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}.grid3.zip-first{grid-template-columns:1fr 2fr 1.4fr}
-.rq-guests{border-color:var(--gold,#B8923A)}
-.rq-panel{padding:16px;border-color:var(--gold,#B8923A)}
+.rq-guests{border-color:var(--gold,#D2AC5F)}
+.rq-panel{padding:16px;border-color:var(--gold,#D2AC5F)}
 .rq-cal{border:1px solid var(--line);border-radius:var(--radius);padding:10px;max-width:22rem;display:flex;flex-direction:column;gap:6px}
 .rq-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
 .rq-grid .dow{font-size:.7rem;text-align:center;color:var(--muted)}
@@ -264,8 +263,8 @@ main{padding-block:36px 64px}
 .rq-layout{position:relative;border:2px solid var(--line);border-radius:var(--radius);padding:6px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-align:center;font-weight:600}
 .rq-layout input{position:absolute;opacity:0;pointer-events:none}
 .rq-layout img,.rq-layout-blank{width:100%;aspect-ratio:4/3;object-fit:contain;background:#fff;border-radius:2px}
-.rq-layout-blank{display:flex;align-items:center;justify-content:center;color:#5e6b60;border:1px dashed #c9c9c9}
-.rq-layout.on{border-color:var(--gold,#B8923A);box-shadow:0 0 0 2px var(--gold,#B8923A)}
+.rq-layout-blank{display:flex;align-items:center;justify-content:center;color:#595959;border:1px dashed #c9c9c9}
+.rq-layout.on{border-color:var(--gold,#D2AC5F);box-shadow:0 0 0 2px var(--gold,#D2AC5F)}
 .rq-layout:focus-within{outline:2px solid var(--brand);outline-offset:2px}
 .rq-sum{display:grid;grid-template-columns:minmax(9rem,13rem) 1fr;gap:10px 16px;margin:0}
 .rq-sum dt{font-weight:600;font-size:.88rem;color:var(--muted)}
@@ -278,7 +277,7 @@ main{padding-block:36px 64px}
 @media (max-width:640px){.sug-row{grid-template-columns:1fr}.sug-label{padding-top:0}}
 .flow{align-items:stretch}
 .flow-step{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:var(--radius);padding:12px 14px;background:var(--surface,transparent)}
-.flow-step.start{border-left-color:var(--gold,#B8923A)}.flow-step.end{border-left-color:var(--gold,#B8923A);background:var(--tint,transparent)}
+.flow-step.start{border-left-color:var(--gold,#D2AC5F)}.flow-step.end{border-left-color:var(--gold,#D2AC5F);background:var(--tint,transparent)}
 .flow-n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--brand);color:var(--on-brand,#fff);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9rem}
 .flow-body{font-size:.9rem;margin-top:2px}
 .flow-arrow{display:flex;justify-content:center;height:28px;position:relative}
@@ -293,14 +292,14 @@ main{padding-block:36px 64px}
 .start-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:12px}
 .aq-row{border-top:1px solid var(--line);padding-top:12px}
 .sug-side{position:sticky;top:90px;align-self:start;max-height:calc(100vh - 110px);overflow:auto}
-.helper{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);background:var(--tint,transparent);border-left:3px solid var(--gold,#B8923A);padding:4px 8px;margin-top:4px}
+.helper{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.82rem;color:var(--muted);background:var(--tint,transparent);border-left:3px solid var(--gold,#D2AC5F);padding:4px 8px;margin-top:4px}
 .helper.same{border-left-color:var(--brand)}
 .desc-preview{border:1px dashed var(--line);border-radius:var(--radius);padding:10px 12px;background:var(--surface,transparent)}
 .speaker-card{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;display:flow-root}
 .spk-fold>summary{cursor:pointer}
 .speaker-photo{float:left;width:84px;height:84px;border-radius:50%;object-fit:cover;object-position:50% 25%;margin:0 14px 6px 0}
 .firm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-.rsvp-times{border-left:4px solid var(--gold,#B8923A);padding:8px 12px;background:var(--tint,transparent);border-radius:2px}
+.rsvp-times{border-left:4px solid var(--gold,#D2AC5F);padding:8px 12px;background:var(--tint,transparent);border-radius:2px}
 .sem-row{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
 .role-list{margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:6px}
 .seg-tabs{display:flex;flex-wrap:wrap;gap:6px}
@@ -308,8 +307,8 @@ main{padding-block:36px 64px}
 @media (max-width:640px){.flow-branches{grid-template-columns:1fr}}
 .rq-hist{margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:6px}
 @media (max-width:640px){.rq-sum{grid-template-columns:1fr;gap:2px}.rq-sum dd{margin-bottom:10px}.grid3{grid-template-columns:1fr 1fr}.grid3 label:first-child{grid-column:1/-1}}
-.tag.soon{color:#fff;background:var(--gold,#B8923A);border-color:var(--gold,#B8923A)}
-.soon-card{border:2px solid var(--gold,#B8923A);border-radius:var(--radius);padding:24px;background:var(--surface,transparent)}
+.tag.soon{color:#1a1a1a;background:var(--gold,#D2AC5F);border-color:var(--gold,#D2AC5F)}
+.soon-card{border:2px solid var(--gold,#D2AC5F);border-radius:var(--radius);padding:24px;background:var(--surface,transparent)}
 .tag.bad{color:var(--danger)}
 .ann-body{white-space:pre-wrap;max-width:68ch}
 .home-cols{display:grid;grid-template-columns:1.2fr 1fr;gap:40px}
@@ -349,7 +348,7 @@ main{padding-block:36px 64px}
 .cal .dow{font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;padding:8px;border-right:1px solid var(--line);border-bottom:2px solid var(--ink);color:var(--muted)}
 .cal .cell{min-height:112px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .cal .cell.out{background:var(--paper)}
-.cal .cell.out .num{opacity:.4}
+.cal .cell.out .num{opacity:.75}
 .cal .num{font-family:var(--mono);font-size:.8rem;font-variant-numeric:tabular-nums}
 .cal .cell.today .num{background:var(--brand);color:var(--on-brand);border-radius:3px;padding:0 6px;align-self:flex-start}
 .cal-ev{font:inherit;font-size:.8rem;font-weight:600;text-align:left;border:0;border-left:3px solid var(--c);background:var(--tint);color:var(--ink);padding:3px 6px;border-radius:2px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}
@@ -424,23 +423,24 @@ main{padding-block:36px 64px}
 .nf-table{width:100%;border-collapse:collapse}
 .nf-table th,.nf-table td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .nf-table td.c,.nf-table th.c{text-align:center;width:6.5rem}
-.ck{position:fixed;inset:0;z-index:45;background:#0E2A1A;color:#fff;display:flex;flex-direction:column;gap:clamp(12px,3vh,32px);padding:clamp(16px,3vw,44px);overflow:auto}
+.ck{position:fixed;inset:0;z-index:45;background:#185C33;color:#fff;display:flex;flex-direction:column;gap:clamp(12px,3vh,32px);padding:clamp(16px,3vw,44px);overflow:auto}
 .ck a{color:inherit}
 .ck-top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 .ck-brand{display:flex;align-items:center;gap:14px;min-width:0}
-.ck-brand img{width:clamp(48px,7vh,72px);height:auto;flex:none}
-.ck-title{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif;font-weight:800;font-size:clamp(1.6rem,4.4vh,2.8rem);line-height:1.05;text-transform:uppercase}
+.ck-brand img{width:clamp(88px,12vh,124px);height:auto;flex:none;background:#fff;padding:16px;border-radius:var(--radius)}
+.ck-title{font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,4.4vh,2.8rem);line-height:1.05;text-transform:uppercase}
 .ck-tools{display:flex;gap:8px;flex-wrap:wrap}
+.ck .ck-card>.btn{background:#fff;color:#185C33;border-color:#fff}
 .ck .ck-tools .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}
 .ck .ck-tools .btn.armed{background:#B3261E;border-color:#B3261E;color:#fff}
 .ck-grid{flex:1;display:grid;grid-template-columns:1fr auto 1fr;gap:clamp(16px,3vw,56px);align-items:center}
 .ck-card{display:flex;flex-direction:column;align-items:center;gap:clamp(8px,1.6vh,16px);text-align:center}
-.ck-label{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif;font-weight:800;font-size:clamp(1.5rem,4.2vh,2.6rem);line-height:1.05;text-transform:uppercase}
-.ck-sub{font-size:clamp(1rem,2.4vh,1.35rem);color:#E9DDBB;max-width:22em}
+.ck-label{font-family:var(--display);font-weight:800;font-size:clamp(1.5rem,4.2vh,2.6rem);line-height:1.05;text-transform:uppercase}
+.ck-sub{font-size:clamp(1rem,2.4vh,1.35rem);color:#F2F0EB;max-width:22em}
 .ck-qr{width:min(40vh,27vw);aspect-ratio:1;background:#fff;border-radius:14px;display:grid;place-items:center;overflow:hidden}
 .ck-qr img{width:100%;height:100%;display:block}
-.ck-code{font-family:var(--mono);font-weight:700;font-size:clamp(4rem,15vh,9rem);letter-spacing:.14em;line-height:1;color:#EBC45A;padding-left:.14em}
-.ck-count{font-family:var(--mono);font-size:clamp(1rem,2.4vh,1.3rem);letter-spacing:.08em;text-transform:uppercase;color:#E9DDBB}
+.ck-code{font-family:var(--mono);font-weight:700;font-size:clamp(4rem,15vh,9rem);letter-spacing:.14em;line-height:1;color:#ffffff;padding-left:.14em}
+.ck-count{font-family:var(--mono);font-size:clamp(1rem,2.4vh,1.3rem);letter-spacing:.08em;text-transform:uppercase;color:#F2F0EB}
 @media (max-width:760px){.ck-grid{grid-template-columns:1fr}.ck-qr{width:min(70vw,320px)}}
 .code-inline{font-family:var(--mono);font-size:1.4rem;font-weight:700;letter-spacing:.2em;padding:2px 10px;border:2px solid var(--ink);border-radius:var(--radius)}
 .event-page{border-top:4px solid var(--c)}
@@ -532,7 +532,7 @@ table.bulk input,table.bulk select{padding:6px 8px;min-width:120px}
 .job-name{display:flex;flex-direction:column;min-width:0}
 .job-tags{display:flex;flex-wrap:wrap;gap:6px}
 .job-body{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
-.job-note{border-left:3px solid var(--gold,#B8923A);padding:2px 0 2px 12px;white-space:pre-wrap}
+.job-note{border-left:3px solid var(--gold,#D2AC5F);padding:2px 0 2px 12px;white-space:pre-wrap}
 .job-drop{position:relative}
 .job-drop summary{list-style:none;display:flex;justify-content:space-between;gap:8px;padding:8px 12px;border:1.5px solid var(--line);border-radius:var(--radius);background:var(--surface);cursor:pointer}
 .job-drop summary::-webkit-details-marker{display:none}
@@ -613,22 +613,36 @@ img.avatar{object-fit:cover;display:block}
 .slottip{position:fixed;z-index:70;pointer-events:none;background:var(--ink);color:var(--paper);font-size:.8rem;font-weight:600;padding:4px 9px;border-radius:4px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 20px;border-radius:var(--radius);font-weight:600;z-index:60;max-width:calc(100% - 32px)}
 footer{border-top:1px solid var(--line);padding-block:24px;font-size:.88rem;color:var(--muted)}
-/* ---------- Crest theme: deep crest green, white, gold accents, engraved serif (matches the WFA crest logos) ---------- */
+/* ---------- UVU brand theme (UVU Brand Guide 2026): UVU Green and white lead, Warm supports, Legacy Gold is a small accent.
+   Montserrat headlines (from UVU's font download) and Source Sans text. No crest: departments use the official UVU logo. ---------- */
 :root{
-  --brand:#1F4D2E; --brand-deep:#123622; --brand-text:#1F4D2E; --on-brand:#ffffff;
-  --gold:#B8923A; --gold-soft:#E9DDBB;
-  --tint:#EEF2EC; --paper:#ffffff; --surface:#ffffff; --ink:#14231A; --muted:#5E6B60; --line:#E0E3DC;
-  --header-bg:#123622; --ticker-bg:#0D2818; --ticker-fg:#E9DDBB;
-  --display:"Cinzel","Cormorant Garamond",Georgia,serif;
-  --serif:"Cormorant Garamond",Georgia,serif;
-  --radius:3px;
+  --brand:#185C33; --brand-deep:#000000; --brand-text:#185C33; --on-brand:#ffffff;
+  --gold:#D2AC5F; --gold-soft:#D2AC5F;
+  --tint:#F2F0EB; --paper:#ffffff; --surface:#ffffff; --ink:#1a1a1a; --muted:#595959; --line:#dcdad5;
+  --header-bg:#ffffff; --ticker-bg:#F2F0EB; --ticker-fg:#1a1a1a; --up:#185C33; --cat-speaker:#185C33;
+  --display:Montserrat,"Source Sans 3",Arial,sans-serif;
+  --serif:Montserrat,"Source Sans 3",Arial,sans-serif;
+  --mono:"Source Sans 3","Segoe UI",system-ui,sans-serif;
+  --radius:4px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --brand:#2C6B41; --brand-deep:#0E2A19; --brand-text:#D9BE7A; --tint:#1A2A1F;
-  --paper:#0C1610; --surface:#122018; --ink:#EFE9DA; --muted:#A8B3A4; --line:#2A3A2E;
-  --header-bg:#0E2A19; --ticker-bg:#07160D; --ticker-fg:#E9DDBB; --gold:#D4AF5A; --gold-soft:#E9DDBB}}
-.site-head{background:var(--header-bg)!important;border-bottom:1px solid var(--gold)}
-.seal{width:3.4rem;height:3.4rem;flex:none}
+  --brand:#185C33; --brand-deep:#000000; --brand-text:#C4D6C1; --tint:#2a2a2a;
+  --paper:#121212; --surface:#1c1c1c; --ink:#F2F0EB; --muted:#AAAAAB; --line:#3a3a3a;
+  --header-bg:#ffffff; --ticker-bg:#1c1c1c; --ticker-fg:#F2F0EB; --gold:#D2AC5F; --gold-soft:#D2AC5F; --up:#78BE48; --cat-speaker:#C4D6C1}}
+/* Header: a white band with the official logo, then the menu on UVU Green across the full width */
+.site-head{background:var(--header-bg)!important;color:#1a1a1a}
+.site-head .wrap{overflow:visible}
+.site-head .brand{gap:26px;padding-bottom:10px}
+.site-head .who{padding-bottom:10px}
+.seal{width:58px;height:auto;flex:none}
+.site-head .nav{background:#185C33;box-shadow:0 0 0 100vmax #185C33;clip-path:inset(0 -100vmax)}
+.site-head .btn.on-dark{background:#185C33;color:#fff;border-color:#185C33}
+.site-head .btn.on-dark.ghost{background:transparent;color:#185C33;border-color:#AAAAAB}
+.site-head .btn.on-dark.ghost:hover{border-color:#185C33}
+.site-head .who .role{padding:2px 8px;border:0;background:#F2F0EB;color:#185C33;font-weight:700}
+.site-head .seg-toggle{border-color:#AAAAAB}
+.site-head .seg-toggle button{color:#185C33}
+.site-head .seg-toggle button[aria-pressed="true"]{background:#185C33;color:#fff}
 .ct-who.firm-first .ct-org{order:-1}
 .pe-qty{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:10px}
 .pe-qty input{max-width:6rem}
@@ -651,42 +665,41 @@ footer{border-top:1px solid var(--line);padding-block:24px;font-size:.88rem;colo
 .ct-slot{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border:1px dashed var(--line);border-radius:6px}
 .ct-slot.filled{border-style:solid;background:var(--surface,transparent)}
 .ct-slot-n{flex:none;width:1.4rem;height:1.4rem;border-radius:50%;display:grid;place-items:center;font-size:.75rem;font-weight:700;background:var(--line)}
-.ct-slot.filled .ct-slot-n{background:var(--gold,#B8923A);color:#fff}
+.ct-slot.filled .ct-slot-n{background:var(--gold,#D2AC5F);color:#1a1a1a}
 .linkish{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--brand-text,inherit);text-decoration:underline;cursor:pointer}
 .ct-plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:12px}
 .ct-goal{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
 .ct-bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
-.ct-bar span{display:block;height:100%;background:var(--gold,#B8923A)}
+.ct-bar span{display:block;height:100%;background:var(--gold,#D2AC5F)}
 .qr-custom{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px dashed var(--line);border-radius:8px}
-.qr-custom.on{border:2px solid var(--brand,#1F4D2E)}
+.qr-custom.on{border:2px solid var(--brand,#185C33)}
 .qr-custom input[type=color]{width:2rem;height:1.6rem;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}
 .qr-custom .qr-hex{width:6.2rem;padding:4px 6px;font-family:ui-monospace,monospace;font-size:.85rem}
-.brand-name{font-family:"Cinzel",Georgia,serif;font-weight:600;letter-spacing:.14em;font-size:1.05rem;text-transform:uppercase}
-.brand-name small{font-family:"Cinzel",Georgia,serif;color:var(--gold-soft);letter-spacing:.34em;font-size:.6rem;opacity:1;margin-top:4px}
+.brand-name{font-family:var(--display);font-weight:700;letter-spacing:0;font-size:1.15rem;line-height:1.2;text-transform:none;color:#185C33}
+.brand-name small{font-family:var(--body);color:#595959;letter-spacing:0;font-size:.85rem;font-weight:400;opacity:1;margin-top:2px}
 .nav a[aria-current="page"],.nav .menu-btn.current{border-bottom-color:var(--gold)}
 .nav .menu-btn,.nav a.staff{font-family:var(--body);font-size:1rem;letter-spacing:0;text-transform:none;font-weight:600}
-h1,h2,.page-head h1{font-family:var(--display);font-weight:600;letter-spacing:.08em}
+h1,h2,.page-head h1{font-family:var(--display);font-weight:800;letter-spacing:-.01em;text-transform:none}
 h1{font-size:clamp(2rem,4.4vw,3.1rem)}
-h3{font-family:var(--serif);font-weight:700;font-size:1.4rem;letter-spacing:.01em}
-.eyebrow{font-family:"Cinzel",Georgia,serif;color:var(--muted);letter-spacing:.26em;font-weight:600}
-.hero-copy p.lede{font-family:var(--serif);font-style:italic;font-size:1.45rem;line-height:1.35}
+h3{font-family:var(--serif);font-weight:700;font-size:1.15rem;letter-spacing:0;line-height:1.25}
+.eyebrow{font-family:var(--body);color:var(--muted);letter-spacing:.08em;font-size:.8rem;font-weight:600}
+.hero-copy p.lede{font-family:var(--body);font-size:1.3rem;line-height:1.45}
 .hero{gap:56px;padding-block:28px 12px}
 .hero-copy{gap:26px}
 .hero-title{display:flex;align-items:center;gap:36px}
 .hero-title h1{font-size:clamp(1.9rem,3.6vw,2.6rem);line-height:1.15}
 .hero-title .eyebrow{margin-bottom:4px}
-@media (max-width:560px){.hero-title{gap:14px}.hero-crest{width:68px}.hero-title h1{font-size:1.45rem;letter-spacing:.05em}.hero-title .eyebrow{font-size:.62rem;letter-spacing:.16em}}
-.hero-crest{width:128px;height:auto;flex:none}
+@media (max-width:560px){.hero-title h1{font-size:1.8rem}.hero-title .eyebrow{font-size:.72rem}}
 
 .btn{border-radius:2px;letter-spacing:.03em}
 .btn.ghost{border-color:var(--line);color:var(--brand-text)}
 .btn.ghost:hover{border-color:var(--gold)}
 .section-head{border-bottom:1px solid var(--brand-text)}
 .section-head h2,.section-head h3{color:var(--brand-text)}
-.ticker{font-family:"Cinzel",Georgia,serif;letter-spacing:.08em;border-bottom:0}
-.ticker .sym{color:#cfd8cf} .ticker .up{color:#D9B866}
+.ticker{font-family:var(--body);letter-spacing:.01em;font-size:.9rem;border-bottom:1px solid var(--line)}
+.ticker .sym{color:var(--ink);font-weight:700} .ticker .up{color:var(--brand-text);font-weight:600}
 .tile .v{font-family:var(--serif);font-weight:700;font-size:2.7rem;color:var(--brand-text)}
-.tile .l{font-family:"Cinzel",Georgia,serif;color:var(--muted);letter-spacing:.14em}
+.tile .l{font-family:var(--body);color:var(--muted);letter-spacing:.04em}
 
 </style>
 </head>
@@ -694,8 +707,8 @@ h3{font-family:var(--serif);font-weight:700;font-size:1.4rem;letter-spacing:.01e
 <header class="site-head">
   <div class="wrap head-in">
     <a class="brand" href="#home" aria-label="Wolverine Finance Association home">
-      <img class="seal" src="/crest-seal.png" alt="" width="54" height="54">
-      <span class="brand-name">Wolverine Finance<small>Association · UVU</small></span>
+      <img class="seal" src="/uvu-logo-square-green.svg" alt="Utah Valley University" width="58" height="50">
+      <span class="brand-name">Wolverine Finance Association<small>Woodbury School of Business</small></span>
     </a>
     <div class="who" id="who"></div>
     <nav class="nav" id="nav" aria-label="Main"></nav>
@@ -1460,7 +1473,7 @@ function homeIntro(join){
 function joinBonusBanner(){
   if (can('member')) return '';
   const r = activeRules().find(x => x.kind === 'join' && !(x.starts_at && Date.parse(x.starts_at) > Date.now())); if (!r) return '';   // not before its start
-  return `<div class="today-bar" style="border-color:var(--gold,#B8923A)"><div class="stack" style="gap:2px"><span class="live">Join by ${fmtMtStamp(Date.parse(r.deadline))}</span>
+  return `<div class="today-bar" style="border-color:var(--gold,#D2AC5F)"><div class="stack" style="gap:2px"><span class="live">Join by ${fmtMtStamp(Date.parse(r.deadline))}</span>
     <strong>Get ${r.points} bonus leaderboard points.</strong>${db.settings.lbPrize ? `<span class="muted" style="font-size:.92rem">${esc(db.settings.lbPrize)}</span>` : ''}</div>
     <a class="btn small" href="#signup">Join the WFA</a></div>`;
 }
@@ -1490,7 +1503,6 @@ function viewHome(){
     <section class="hero">
       <div class="hero-copy">
         <div class="hero-title">
-          <img class="hero-crest" src="/crest-shield.png" alt="Wolverine Finance Association crest" width="128" height="147">
           <div class="stack" style="gap:10px;min-width:0"><div class="eyebrow">Woodbury School of Business · Utah Valley University</div>
           <h1>Wolverine Finance Association</h1></div>
         </div>
@@ -1509,7 +1521,7 @@ function viewHome(){
       </aside>`; })() : ''}
     </section>
     ${homeIntro(!can('member'))}
-    <section class="panel row" style="justify-content:space-between;align-items:center;gap:16px;border-left:4px solid var(--gold,#B8923A);border-radius:0">
+    <section class="panel row" style="justify-content:space-between;align-items:center;gap:16px;border-left:4px solid var(--gold,#D2AC5F);border-radius:0">
       <div class="stack" style="gap:6px;max-width:70ch;min-width:0"><h3 style="margin:0">Partner with us</h3>
         <p class="muted" style="margin:0">Work in finance? Speak to students, host an office visit, judge a case competition, recruit from our resume book, or sponsor an event. Whether you have an hour or a recruiting season, there’s a way to get involved.</p></div>
       <a class="btn ghost" href="#partners">Get involved</a>
@@ -1987,7 +1999,7 @@ function viewPartners(){
     <section class="split" id="partner-form">
       <div class="stack"><h2>Get in touch</h2><p>Tell us a little about yourself and what you have in mind. An officer will get back to you the way you prefer, usually within a few days.</p>
         <p class="hint">Students with questions about the club can use the <a href="#contact">Contact page</a>.</p></div>
-      <form class="panel stack" id="f-partner" novalidate style="border-top:4px solid var(--gold,#B8923A)">
+      <form class="panel stack" id="f-partner" novalidate style="border-top:4px solid var(--gold,#D2AC5F)">
         <fieldset class="stack" style="gap:6px"><legend>I’m reaching out as</legend>
           <div class="row" style="gap:18px">
             <label class="check"><input type="radio" name="p-type" value="professional" checked> An industry professional</label>
@@ -2989,11 +3001,11 @@ function viewRecaps(){
 // This season's prize, at the top of the Leaderboard page. Admins edit it right there (settings.lb_prize).
 function lbPrizeBox(){
   const text = db.settings.lbPrize;
-  if (ui.prizeEdit && can('admin')) return `<form class="panel stack" id="f-prize" style="gap:8px;border-left:4px solid var(--gold,#B8923A);border-radius:0">
+  if (ui.prizeEdit && can('admin')) return `<form class="panel stack" id="f-prize" style="gap:8px;border-left:4px solid var(--gold,#D2AC5F);border-radius:0">
       <label>This season’s prize <span class="hint">Shown at the top of the Leaderboard. Leave it blank to hide the box.</span><textarea id="prize-text" rows="3" maxlength="600">${esc(text || '')}</textarea></label>
       <div class="row" style="gap:8px"><button class="btn small" type="submit">Save</button><button class="btn ghost small" type="button" data-act="prize-cancel">Cancel</button></div><div class="err" id="prize-err"></div></form>`;
   if (!text) return can('admin') && text !== null ? '<div><button class="btn ghost small" data-act="prize-edit">Add a prize announcement</button></div>' : '';
-  return `<section class="panel stack" style="gap:6px;border-left:4px solid var(--gold,#B8923A);border-radius:0">
+  return `<section class="panel stack" style="gap:6px;border-left:4px solid var(--gold,#D2AC5F);border-radius:0">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><div class="eyebrow">This season’s prize</div>${can('admin') ? '<button class="btn ghost small" data-act="prize-edit">Edit</button>' : ''}</div>
       <p style="margin:0;font-size:1.05rem;white-space:pre-wrap">${esc(text)}</p></section>`;
 }
@@ -3043,7 +3055,7 @@ const svNewQ = (type = 'single') => ({ id: 'q' + Math.random().toString(36).slic
 const svAnswered = v => Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== '';
 function surveyBanners(){
   if (!can('member')) return '';
-  return liveSurveys('show_home').filter(sv => !svMine(sv.id)).map(sv => `<div class="today-bar" style="border-color:var(--gold,#B8923A)"><div class="stack" style="gap:2px"><span class="live">New survey${sv.closes_at ? ' · closes ' + fmtMtStamp(Date.parse(sv.closes_at)) : ''}</span>
+  return liveSurveys('show_home').filter(sv => !svMine(sv.id)).map(sv => `<div class="today-bar" style="border-color:var(--gold,#D2AC5F)"><div class="stack" style="gap:2px"><span class="live">New survey${sv.closes_at ? ' · closes ' + fmtMtStamp(Date.parse(sv.closes_at)) : ''}</span>
     <strong>${esc(sv.title)}</strong>${svTotal(sv) ? `<span class="muted" style="font-size:.92rem">Earn up to ${svMyMax(sv)} leaderboard points.</span>` : ''}</div>
     <a class="btn small" href="#survey/${sv.id}">Take the survey</a></div>`).join('');
 }
@@ -5739,15 +5751,15 @@ function fillMerge(s){
     .replace(/\{location\}/g, e ? e.loc : '{location}').replace(/\{link\}/g, e ? eventLink(e.id) : '{link}').replace(/\{semester\}/g, db.settings.semester).replace(/\{dues\}/g, db.settings.dues);
 }
 /* ---------- Email formatting: **bold**, *italic*, {green:colors}, "- " bullets, "## " headings, links, [text](link) ---------- */
-const MD_COLORS = { green: '#275D38', gold: '#8F6E22', gray: '#5E6B60' };
+const MD_COLORS = { green: '#185C33', gold: '#8F6E22', gray: '#595959' };
 function mdInline(s){
   // [text](link) is set aside first, so the plain-link step below doesn't touch it.
   const links = [];
   return esc(s).replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (_, t, u) => { links.push(u); return '\u0001' + (links.length - 1) + '\u0002' + t + '\u0003'; })
     .replace(/\{(green|gold|gray):(.+?)\}/g, (_, c, t) => '<span style="color:' + MD_COLORS[c] + '">' + t + '</span>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<em>$2</em>')
-    .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#275D38">$1</a>')
-    .replace(/\u0001(\d+)\u0002/g, (_, i) => '<a href="' + links[+i] + '" style="color:#275D38">').replace(/\u0003/g, '</a>');
+    .replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, '<a href="$1" style="color:#185C33">$1</a>')
+    .replace(/\u0001(\d+)\u0002/g, (_, i) => '<a href="' + links[+i] + '" style="color:#185C33">').replace(/\u0003/g, '</a>');
 }
 // Lines starting with "> " are indented (used for event descriptions). Lines starting with "| " get a gold line beside them (signatures).
 function mdToHtml(src){
@@ -5757,7 +5769,7 @@ function mdToHtml(src){
     if (g && g.q === q) g.lines.push(line); else groups.push({ q, lines: [line] });
   }
   return groups.map(g => g.q === 'q' ? '<div style="margin:0 0 6px 24px">' + mdBlock(g.lines, true) + '</div>'
-    : g.q === 's' ? '<div style="margin:0 0 6px;padding:2px 0 2px 12px;border-left:3px solid #B8923A">' + mdBlock(g.lines, true) + '</div>' : mdBlock(g.lines)).join('');
+    : g.q === 's' ? '<div style="margin:0 0 6px;padding:2px 0 2px 12px;border-left:3px solid #D2AC5F">' + mdBlock(g.lines, true) + '</div>' : mdBlock(g.lines)).join('');
 }
 // "#"/"##" = section heading, "###" = event title (extra space above so events stand apart).
 // tight = indented text such as event descriptions, with less space between its paragraphs.
@@ -5771,7 +5783,7 @@ function mdBlock(lines, tight){
     else if (b){ flushP(); (list = list || []).push('<li style="margin:0 0 2px">' + mdInline(b[1]) + '</li>'); }
     else if (h){ flushP(); flushL(); out.push(h[1] === '###'
       ? '<p style="margin:32px 0 6px;font-size:16px;font-weight:bold">' + mdInline(h[2]) + '</p>'
-      : '<p style="margin:18px 0 8px;font-size:17px;font-weight:bold;color:#275D38">' + mdInline(h[2]) + '</p>'); }
+      : '<p style="margin:18px 0 8px;font-size:17px;font-weight:bold;color:#185C33">' + mdInline(h[2]) + '</p>'); }
     else if (!line.trim()){ flushP(); flushL(); }
     else { flushL(); para.push(mdInline(line)); }
   }
@@ -6012,14 +6024,14 @@ function firmsEditor(){
 }
 // The designed newsletter: one email per person, built from tables with inline styles so it holds up in Outlook
 // (desktop included), Gmail, Apple Mail, and phones. A plain-text copy goes with it for inboxes that can't show it.
-const NLC = { green: '#1F4D2E', dark: '#123622', gold: '#B8923A', goldDeep: '#94701F', cream: '#F6F3EC', line: '#E4DED0', ink: '#1D2A20', gray: '#5E6B60', bg: '#EAE7DF' };
+const NLC = { green: '#185C33', dark: '#185C33', gold: '#D2AC5F', goldDeep: '#185C33', cream: '#F2F0EB', line: '#DCDAD5', ink: '#1A1A1A', gray: '#595959', bg: '#F2F0EB' };
 const nlEsc = s => esc(String(s == null ? '' : s));
 function nlSection(label, title, inner){
   return `<tr><td style="padding:28px 32px 4px"><div style="font:bold 11px/1.4 Arial,sans-serif;letter-spacing:2px;text-transform:uppercase;color:${NLC.goldDeep}">${label}</div>
-    <div style="font:bold 22px/1.3 Georgia,'Times New Roman',serif;color:${NLC.dark};margin:2px 0 12px">${title}</div>${inner}</td></tr>`;
+    <div style="font:bold 22px/1.3 Montserrat,Arial,sans-serif;color:${NLC.dark};margin:2px 0 12px">${title}</div>${inner}</td></tr>`;
 }
 function nlButton(label, url, gold){
-  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td bgcolor="${gold ? NLC.gold : NLC.green}" style="border-radius:4px">
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td bgcolor="${gold ? NLC.green : NLC.green}" style="border-radius:4px">
     <a href="${nlEsc(url)}" style="display:inline-block;padding:10px 18px;font:bold 14px Arial,sans-serif;color:#ffffff;text-decoration:none;border-radius:4px">${nlEsc(label)}</a></td></tr></table>`;
 }
 function nlEventCard(e, featured, who){
@@ -6028,14 +6040,14 @@ function nlEventCard(e, featured, who){
   const pts = !evPts(e) ? '' : proofEv(e) ? `${evPts(e)} points with a screenshot of you attending` : hostedElsewhere(e) ? '' : `${evPts(e)} points for checking in`;
   const seats = !takesRsvps(e) || !e.cap ? '' : seatLeft(e) <= 0 ? 'Full: join the waitlist' : 'Seats limited';
   const tags = [hostLabel(e), dressName(e) && 'Dress: ' + dressName(e), seats, pts].filter(Boolean).map(t => `<span style="display:inline-block;margin:0 6px 4px 0;padding:2px 8px;border-radius:10px;background:${NLC.cream};border:1px solid ${NLC.line};font:12px Arial,sans-serif;color:${NLC.green}">${nlEsc(t)}</span>`).join('')
-    + (hostedElsewhere(e) ? '' : nlEventRules(who, e).map(r => `<span style="display:inline-block;margin:0 6px 4px 0;padding:2px 8px;border-radius:10px;background:#F6ECD2;border:1px solid ${NLC.gold};font:bold 12px Arial,sans-serif;color:${NLC.goldDeep}">${nlEsc(nlRuleTag(r))}</span>`).join(''));
+    + (hostedElsewhere(e) ? '' : nlEventRules(who, e).map(r => `<span style="display:inline-block;margin:0 6px 4px 0;padding:2px 8px;border-radius:10px;background:#F2F0EB;border:1px solid ${NLC.gold};font:bold 12px Arial,sans-serif;color:${NLC.goldDeep}">${nlEsc(nlRuleTag(r))}</span>`).join(''));
   const desc = (e.desc || '').trim();
   return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 14px;border:1px solid ${NLC.line};${featured ? `border-left:4px solid ${NLC.gold};` : ''}border-radius:6px;background:#ffffff">
     <tr><td width="64" valign="top" style="padding:14px 0 14px 14px"><table role="presentation" width="54" cellspacing="0" cellpadding="0" border="0"><tr><td bgcolor="${NLC.dark}" align="center" style="border-radius:4px;padding:6px 0">
-      <div style="font:bold 11px Arial,sans-serif;letter-spacing:1px;color:${NLC.gold}">${mon}</div><div style="font:bold 22px/1.1 Georgia,serif;color:#ffffff">${day}</div></td></tr></table></td>
+      <div style="font:bold 11px Arial,sans-serif;letter-spacing:1px;color:#ffffff">${mon}</div><div style="font:bold 22px/1.1 Montserrat,Arial,sans-serif;color:#ffffff">${day}</div></td></tr></table></td>
     <td valign="top" style="padding:14px 16px 14px 12px">
       <div style="font:12px Arial,sans-serif;color:${NLC.gray};text-transform:uppercase;letter-spacing:1px">${nlEsc(catName(e.cat))}</div>
-      <div style="font:bold 17px/1.3 Georgia,serif;color:${NLC.ink};margin:2px 0 4px">${nlEsc(e.title)}</div>
+      <div style="font:bold 17px/1.3 Montserrat,Arial,sans-serif;color:${NLC.ink};margin:2px 0 4px">${nlEsc(e.title)}</div>
       <div style="font:14px/1.5 Arial,sans-serif;color:${NLC.gray};margin:0 0 6px">${meta}</div>
       ${tags ? `<div style="margin:0 0 6px">${tags}</div>` : ''}
       ${desc ? `<div style="font:14px/1.55 Arial,sans-serif;color:${NLC.ink};margin:0 0 10px">${nlEsc(desc.length > 320 ? desc.slice(0, 317).trim() + '…' : desc).replace(/\n/g, '<br>')}</div>` : ''}
@@ -6045,7 +6057,7 @@ function nlJobCard(j){
   const f = firmOf(j.company), where = [...(j.states || []), ...(j.remote ? ['Remote'] : [])].join(', ');
   const chip = (t, c) => `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:${c};font:bold 11px Arial,sans-serif;color:#ffffff;vertical-align:middle">${t}</span>`;
   return `<tr><td style="padding:12px 0;border-bottom:1px solid ${NLC.line}">
-    <div style="font:bold 15px Arial,sans-serif;color:${NLC.ink}">${nlEsc(j.company)}${f && f.kind !== 'utah' ? chip('Big name', NLC.goldDeep) : ''}${(j.states || []).includes('UT') || (f && f.kind === 'utah') ? chip('Utah', NLC.green) : ''}</div>
+    <div style="font:bold 15px Arial,sans-serif;color:${NLC.ink}">${nlEsc(j.company)}${f && f.kind !== 'utah' ? chip('Big name', NLC.ink) : ''}${(j.states || []).includes('UT') || (f && f.kind === 'utah') ? chip('Utah', NLC.green) : ''}</div>
     <div style="font:15px/1.4 Arial,sans-serif;margin:2px 0"><a href="${nlEsc(j.url)}" style="color:${NLC.green};font-weight:bold;text-decoration:underline">${nlEsc(j.title)}</a></div>
     <div style="font:13px Arial,sans-serif;color:${NLC.gray}">${nlEsc(JOB_KINDS[j.kind])}${where ? ' &middot; ' + nlEsc(where) : ''}${j.closes_on ? ' &middot; Apply by ' + nlEsc(fmtDay(j.closes_on)) : ''}</div></td></tr>`;
 }
@@ -6084,11 +6096,12 @@ function nlHtml(who){
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="${NLC.bg}"><tr><td align="center" style="padding:24px 10px">
 <!--[if mso]><table role="presentation" width="640" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:640px;background:#ffffff;border-radius:8px;overflow:hidden">
-  <tr><td bgcolor="${NLC.dark}" align="center" style="padding:26px 24px 20px;border-bottom:4px solid ${NLC.gold}">
-    <img src="${SITE_URL}/qr-seal.png" width="64" height="64" alt="WFA" style="display:block;margin:0 auto 10px;border:0">
-    <div style="font:bold 12px Arial,sans-serif;letter-spacing:3px;color:${NLC.gold}">WOLVERINE FINANCE ASSOCIATION</div>
-    <div style="font:bold 28px/1.2 Georgia,'Times New Roman',serif;color:#ffffff;margin:6px 0 4px">${isJobsMail() ? 'WFA Job Openings' : 'The WFA Newsletter'}</div>
-    <div style="font:13px Arial,sans-serif;color:#C9D3CB">${nlEsc(sent)} &middot; Utah Valley University</div></td></tr>
+  <tr><td bgcolor="#ffffff" align="center" style="padding:26px 24px 24px">
+    <img src="${SITE_URL}/uvu-logo-horizontal-green.png" width="214" height="32" alt="Utah Valley University" style="display:block;margin:0 auto;border:0"></td></tr>
+  <tr><td bgcolor="${NLC.dark}" align="center" style="padding:22px 24px 20px">
+    <div style="font:bold 14px Arial,sans-serif;color:#ffffff">Wolverine Finance Association</div>
+    <div style="font:bold 28px/1.2 Montserrat,Arial,sans-serif;color:#ffffff;margin:6px 0 4px">${isJobsMail() ? 'WFA Job Openings' : 'The WFA Newsletter'}</div>
+    <div style="font:13px Arial,sans-serif;color:#ffffff">${nlEsc(sent)} &middot; Utah Valley University</div></td></tr>
   ${rows.join('\n  ')}
   <tr><td style="padding:28px 32px 26px"><div style="border-top:1px solid ${NLC.line};padding-top:14px;font:12px/1.6 Arial,sans-serif;color:${NLC.gray}">
     You’re getting this because you’re a Wolverine Finance Association member. To stop club emails, turn them off in <a href="${SITE_URL}/#account" style="color:${NLC.green}">My account</a>.<br>
@@ -6314,7 +6327,7 @@ function planBody(){
       <div class="section-head"><h3>Checklist</h3>${tasks.length ? '' : `<button class="btn small" data-act="plan-template" data-id="${e.id}">Add the ${esc(catName(e.cat))} checklist</button>`}</div>
       ${tasks.length ? `<span class="hint">Each task’s owner gets a reminder the day before it’s due.</span><div class="table-wrap"><table><thead><tr><th style="width:2.5rem"></th><th>Task</th><th>Owner</th><th>Due</th><th></th></tr></thead><tbody>
         ${tasks.map(t => { const late = !t.done && t.due < todayIso();
-          return `<tr${t.done ? ' style="opacity:.6"' : ''}><td><input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.done ? 'checked' : ''} aria-label="Mark done"></td>
+          return `<tr${t.done ? ' style="opacity:.85"' : ''}><td><input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.done ? 'checked' : ''} aria-label="Mark done"></td>
           <td${t.done ? ' style="text-decoration:line-through"' : ''}>${esc(t.title)}${late ? ' <span class="tag bad">Overdue</span>' : ''}</td>
           <td><select class="plan-owner" data-id="${t.id}" aria-label="Owner">${staff.map(s => `<option value="${esc(s)}" ${s === t.who ? 'selected' : ''}>${esc(userName(s))}</option>`).join('')}</select></td>
           <td><input type="date" class="plan-due" data-id="${t.id}" value="${esc(t.due)}" aria-label="Due date"></td>
@@ -7932,7 +7945,7 @@ const DESIGN_CHECKS = [['d1', 'Official UVU logo, in the right color, with clear
   ['d3', 'Leads with UVU Green and white; one gold only, and no more than 20% of the design'], ['d4', 'Montserrat (or official brand fonts) throughout'],
   ['d5', 'The event name is the most prominent thing, and every key detail is there'], ['d6', 'No misleading or placeholder text; sensitive company names out of the headline'],
   ['d7', 'QR codes are labeled, scan correctly, and are separated if there are two; PDF links work'], ['d8', 'The right size for where it’s going, with nothing running off the page'], ['d9', 'Proofread, and approved by Emmy']];
-const DESIGN_LINKS = [['UVU Brand Guide (PDF)', 'https://www.uvu.edu/marketing/docs/uvu_brand-guide_2025.pdf'], ['Brand guidelines', 'https://www.uvu.edu/marketing/guidelines/'], ['Logo and asset downloads', 'https://www.uvu.edu/marketing/templates/'], ['Request a secondary mark', 'https://www.uvu.edu/marketing/create/']];
+const DESIGN_LINKS = [['UVU Brand Guide (PDF)', 'https://www.uvu.edu/marketing/docs/uvu_brand-guide_2026-accessible.pdf'], ['Brand guidelines', 'https://www.uvu.edu/marketing/guidelines/'], ['Logo and asset downloads', 'https://www.uvu.edu/marketing/templates/'], ['Request a secondary mark', 'https://www.uvu.edu/marketing/create/']];
 function designSection(e){
   const tick = e ? packed(e.id) : [], doneN = DESIGN_CHECKS.filter(([k]) => tick.includes(k)).length;
   return `<section class="stack" style="gap:8px"><div class="section-head"><h3>UVU design standards</h3>${e ? `<span class="muted">${doneN} of ${DESIGN_CHECKS.length} checked</span>` : ''}</div>
@@ -8403,7 +8416,7 @@ function guideBody(){
   const tick = e ? packed(e.id) : [];
   const sentTo = key => Object.keys((g.sent || {})[key] || {}).filter(pid => people.some(p => p.id === pid)).length;
   const step = (st, i) => { const [d, when, what, text, mail, extra] = st, l = tasksOf(st), fin = finOf(st, i);
-    return `<div class="list-row" style="align-items:flex-start;gap:14px;justify-content:flex-start${fin ? ';opacity:.7' : ''}">
+    return `<div class="list-row" style="align-items:flex-start;gap:14px;justify-content:flex-start${fin ? ';opacity:.85' : ''}">
       <div style="flex:0 0 9.5rem;max-width:36%"><strong>${when}</strong>${e ? `<div class="hint">${d > 0 ? 'From ' : ''}${fmtDay(shiftDay(e.date, d))}</div>` : ''}${fin ? '<div><span class="tag ok">Done</span></div>' : i === here ? '<div><span class="tag ok">You are here</span></div>' : ''}</div>
       <div class="stack" style="flex:1;min-width:0;gap:6px"><div><div class="ev-title">${what}</div><div class="ev-sub">${text}</div></div>
         ${extra === 'food' ? `<div class="panel stack" style="gap:8px;padding:10px 12px"><div class="row" style="gap:10px;flex-wrap:wrap"><label style="flex:1 1 8rem">RSVPs now<input id="gf-r" type="number" min="0" inputmode="numeric" value="${e ? rsvpCount(e.id) : 40}"></label><label style="flex:1 1 8rem">RSVP maximum<input id="gf-cap" type="number" min="0" inputmode="numeric" value="${e ? (e.cap || '') : 80}"></label></div>
@@ -8469,7 +8482,7 @@ const GUEST_DOC_ROWS = ['Name', 'Job title', 'Company', 'Speaking topic or role'
 function wordDoc(file, title, sub, rows){
   const blank = rows.every(r => !r[1]), cell = v => esc(v).replace(/\n/g, '<br>');
   const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(title)}</title>
-    <style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#14231a}h1{font-size:18pt;color:#123622;margin:0 0 2pt}p.sub{color:#5e6b60;margin:0 0 12pt}
+    <style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1a1a1a}h1{font-size:18pt;color:#185C33;margin:0 0 2pt}p.sub{color:#595959;margin:0 0 12pt}
     table{border-collapse:collapse;width:100%}td{border:1px solid #b9c2ba;padding:6pt 8pt;vertical-align:top}td.l{width:32%;font-weight:bold;background:#eef2ee}${blank ? 'td.v{height:28pt}' : ''}</style></head>
     <body><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p><table>${rows.map(([l, v]) => `<tr><td class="l">${esc(l)}</td><td class="v">${cell(v)}</td></tr>`).join('')}</table></body></html>`;
   const a = document.createElement('a');
@@ -10106,8 +10119,8 @@ async function onChatMessage(m){
 async function showPopup(title, body, chatId, tag){
   try {
     const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
-    if (reg && reg.showNotification){ await reg.showNotification(title, { body, icon: '/icon-192.png', badge: '/icon-48.png', tag: tag || String(Date.now()), data: { chat: chatId || '' } }); return 'ok'; }
-    const n = new Notification(title, { body, icon: '/icon-192.png', tag: tag || String(Date.now()) });
+    if (reg && reg.showNotification){ await reg.showNotification(title, { body, icon: '/uvu-icon-192.png', badge: '/uvu-icon-48.png', tag: tag || String(Date.now()), data: { chat: chatId || '' } }); return 'ok'; }
+    const n = new Notification(title, { body, icon: '/uvu-icon-192.png', tag: tag || String(Date.now()) });
     n.onclick = () => { window.focus(); if (chatId) location.hash = 'messages/' + chatId; n.close(); };
     return 'ok';
   } catch(e){ return (e && e.message) || String(e); }
@@ -10152,13 +10165,13 @@ function updateTabBadge(){
   if (n === badgeShown) return; badgeShown = n;
   const link = document.querySelector('link[rel="icon"][sizes="48x48"]') || document.querySelector('link[rel="icon"]');
   if (!link) return;
-  if (!n){ link.href = '/favicon.ico'; return; }
+  if (!n){ link.href = '/uvu-icon-48.png'; return; }
   const draw = img => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
     g.drawImage(img, 0, 0, 64, 64); g.fillStyle = '#d93025'; g.beginPath(); g.arc(48, 16, 15, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n > 9 ? '9+' : String(n), 48, 17);
     link.href = c.toDataURL('image/png'); };
   if (badgeIcon) draw(badgeIcon);
-  else { const img = new Image(); img.onload = () => { badgeIcon = img; draw(img); }; img.src = '/icon-192.png'; }
+  else { const img = new Image(); img.onload = () => { badgeIcon = img; draw(img); }; img.src = '/uvu-icon-192.png'; }
 }
 /* ---------- Notifications: settings, push on this device, first-launch prompt ---------- */
 // Each member chooses, per kind, a pop-up/phone notification and/or an email (members.notify; missing = on).
@@ -10286,13 +10299,13 @@ function takeReturnTo(){
 }
 
 /* ---------- QR codes ---------- */
-// Green and gold, with rounded dots and gold corner "eyes". The color, background, shape, and seal are picked separately.
-const QR_GOLD = '#B8923A';
+// UVU colors. The color, background, and shape are picked separately. No crest or logo goes in the middle (UVU brand rules).
+const QR_GOLD = '#D2AC5F';
 // A main color for the dots and an optional accent color for the three corner squares. A style is "main:accent"
 // ("green:gold"); "same" means no accent. [label, color, tone]: a color only goes on a background of the opposite
 // tone (gold goes on anything).
-const QR_INKS = { green: ['Green', '#1F4D2E', 'dark'], black: ['Black', '#000000', 'dark'], gold: ['Gold', QR_GOLD, 'mid'], white: ['White', '#ffffff', 'light'], cream: ['Cream', '#F4EFE1', 'light'] };
-const QR_LEGACY = { brand: 'green:gold', green: 'green:same', black: 'black:same', gold: 'gold:same', dark: 'white:gold', whiteonly: 'white:same', cream: 'cream:gold' };
+const QR_INKS = { green: ['UVU Green', '#185C33', 'dark'], black: ['Black', '#000000', 'dark'], gold: ['Gold', QR_GOLD, 'mid'], white: ['White', '#ffffff', 'light'], cream: ['Warm', '#F2F0EB', 'light'] };
+const QR_LEGACY = { brand: 'green:same', green: 'green:same', black: 'black:same', gold: 'gold:same', dark: 'white:gold', whiteonly: 'white:same', cream: 'cream:gold' };
 // Either can also be a custom hex code ("#7a1f3d:gold").
 const QR_HEX = /^#[0-9a-f]{6}$/i;
 const qrParts = style => { const [i, e] = String(QR_LEGACY[style] || style || '').split(':'); return [QR_INKS[i] || QR_HEX.test(i) ? i : 'green', QR_INKS[e] || QR_HEX.test(e) ? e : 'same']; };
@@ -10302,7 +10315,7 @@ const qrContrast = (a, b) => { const x = qrLum(a), y = qrLum(b); return (Math.ma
 // "#7a1f3d" or "7A1F3D" or "#abc" as "#7a1f3d"; null if it isn't a color.
 function qrHexIn(v){ v = String(v || '').trim().replace(/^#/, ''); if (/^[0-9a-f]{3}$/i.test(v)) v = v.replace(/./g, c => c + c); return /^[0-9a-f]{6}$/i.test(v) ? '#' + v.toLowerCase() : null; }
 // [label, color (null = transparent), tone]
-const QR_BGS = { none: ['Transparent', null, ''], white: ['White', '#ffffff', 'light'], cream: ['Cream', '#F4EFE1', 'light'], green: ['Crest green', '#123622', 'dark'] };
+const QR_BGS = { none: ['Transparent', null, ''], white: ['White', '#ffffff', 'light'], cream: ['Warm', '#F2F0EB', 'light'], green: ['UVU Green', '#185C33', 'dark'] };
 // Styles saved before the background was its own switch.
 const QR_OLD = { ongreen: ['cream', 'green'], white: ['brand', 'white'], oncream: ['brand', 'cream'], plain: ['black', 'white'] };
 // The background can also be a custom hex code. [label, color, tone] for any of them.
@@ -10334,7 +10347,7 @@ async function qrPng(text, style, px){
   const qrcode = await loadQr();
   const qr = qrcode(0, 'H'); qr.addData(text); qr.make();   // high error correction keeps the rounded style easy to scan
   const n = qr.getModuleCount(), pad = 4, cell = Math.max(4, Math.floor((+px || 1200) / (n + pad * 2))), size = (n + pad * 2) * cell;
-  const [i, e] = qrParts(style), ink = qrHexOf(i), gold = e === 'same' ? ink : qrHexOf(e), bg = qrBgInfo()[1], logo = ui.qrSeal === 'seal';
+  const [i, e] = qrParts(style), ink = qrHexOf(i), gold = e === 'same' ? ink : qrHexOf(e), bg = qrBgInfo()[1], logo = false;
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
   const g = cv.getContext('2d');
   if (bg){ g.fillStyle = bg; g.fillRect(0, 0, size, size); }
@@ -10370,14 +10383,14 @@ function qrSwitch(label, data, cur, opts, act, extra, more = ''){
 }
 // Custom: a color chart (the browser's color picker) and a box for a hex code. which: main, accent, or bg.
 function qrCustomBox(which, on, act, extra){
-  const hex = QR_HEX.test(on) ? on : '', dflt = { main: '#1F4D2E', accent: '#B8923A', bg: '#F4EFE1' }[which];
+  const hex = QR_HEX.test(on) ? on : '', dflt = { main: '#185C33', accent: '#D2AC5F', bg: '#F2F0EB' }[which];
   return `<span class="qr-custom ${hex ? 'on' : ''}"><label class="check" style="gap:6px" title="Pick from a color chart">Custom
       <input type="color" value="${hex || dflt.toLowerCase()}" data-qrcolor="${which}" data-qract="${act}" ${extra || ''} aria-label="Pick a custom ${which === 'bg' ? 'background' : which} color"></label>
     <input type="text" class="qr-hex" maxlength="7" placeholder="${dflt}" value="${hex.toUpperCase()}" data-qrcolor="${which}" data-qract="${act}" ${extra || ''} aria-label="Hex code"></span>`;
 }
 const qrShapePicker = (act, extra) => qrSwitch('Shape', 'shape', ui.qrShape === 'square' ? 'square' : 'round', [['round', 'Rounded dots'], ['square', 'Square blocks']], act, extra);
-const qrSealPicker = (act, extra) => qrSwitch('Seal', 'seal', ui.qrSeal === 'seal' ? 'seal' : 'none', [['none', 'No seal'], ['seal', 'Seal in the middle']], act, extra);
-const qrFileTag = style => qrParts(style).filter(x => x !== 'same').join('-') + (qrBg() === 'none' ? '' : '-on-' + qrBg().replace('#', '')) + (ui.qrSeal === 'seal' ? '-seal' : '') + (ui.qrShape === 'square' ? '-square' : '');
+const qrSealPicker = () => '';
+const qrFileTag = style => qrParts(style).filter(x => x !== 'same').join('-') + (qrBg() === 'none' ? '' : '-on-' + qrBg().replace('#', '')) + (ui.qrShape === 'square' ? '-square' : '');
 function qrStylePicker(cur, act, extra){
   const bg = qrBg(), [ink, eye] = qrParts(cur);
   const custom = (which, on) => qrCustomBox(which, on, act, extra);
@@ -10397,7 +10410,7 @@ function qrWarn(cur){
 // A custom main, accent, or background color from the color chart or a typed hex code: same as clicking a color button.
 async function qrCustomColor(t){
   const hex = qrHexIn(t.value);
-  if (!hex){ if (t.value.trim()) toast('Enter a hex code like #1F4D2E.'); return; }
+  if (!hex){ if (t.value.trim()) toast('Enter a hex code like #185C33.'); return; }
   const tool = t.dataset.qract.startsWith('qr-tool'), [ink, eye] = qrParts(tool ? ui.qr.style : ui.qrStyle);
   if (t.dataset.qrcolor === 'bg'){ ui.qrBg = hex; if (tool){ ui.qr.style = qrStyleOf(ui.qr.style); render(); drawQrTool(); } else await showQr(t.dataset.id, t.dataset.kind, ui.qrStyle); return; }
   const style = t.dataset.qrcolor === 'main' ? hex + ':' + (qrHexOf(eye) === hex ? 'same' : eye) : ink + ':' + (qrHexOf(ink) === hex ? 'same' : hex);
@@ -10473,7 +10486,7 @@ function viewCheckin(){
   setTimeout(() => ckFill(id), 0); ckTimer();
   return `<div class="ck" role="region" aria-label="Check-in screen">
     <div class="ck-top">
-      <div class="ck-brand"><img src="/crest-seal.png" alt="Wolverine Finance Association seal"><div><div class="ck-sub" style="max-width:none">Wolverine Finance Association · ${fmtTime(e.start)}${e.loc ? ' · ' + esc(e.loc) : ''}</div><div class="ck-title">${esc(e.title)}</div></div></div>
+      <div class="ck-brand"><img src="/uvu-logo-square-green.svg" alt="Utah Valley University"><div><div class="ck-sub" style="max-width:none">Wolverine Finance Association · ${fmtTime(e.start)}${e.loc ? ' · ' + esc(e.loc) : ''}</div><div class="ck-title">${esc(e.title)}</div></div></div>
       <div class="ck-tools"><button class="btn small" data-act="ck-pdf" data-id="${esc(id)}">PDF</button><button class="btn small" data-act="ck-full">Full screen</button>${armBtn('ck-new-' + id, 'New code', 'Click again for a new code', 'new-code', id)}${back}</div>
     </div>
     <div class="ck-grid">
@@ -10493,7 +10506,7 @@ async function ckFill(id){
     if (!ui.ckQr[url]){
       const keep = [ui.qrBg, ui.qrShape, ui.qrSeal];
       ui.qrBg = 'white'; ui.qrShape = 'square'; ui.qrSeal = 'none';
-      try { ui.ckQr[url] = await qrPng(url, 'green:#94701F', 1200); } catch(err){ toast(err.message); return; }
+      try { ui.ckQr[url] = await qrPng(url, 'green:same', 1200); } catch(err){ toast(err.message); return; }
       finally { [ui.qrBg, ui.qrShape, ui.qrSeal] = keep; }
     }
     const img = document.getElementById(el); if (img && img.getAttribute('src') !== ui.ckQr[url]) img.src = ui.ckQr[url];
@@ -10771,7 +10784,7 @@ function installSteps(){
     : ['Look for the <strong>install icon</strong> at the right end of the address bar (a screen with a down arrow) and click it. Or:', 'Click <strong>⋮</strong> in the top right of Chrome → <strong>Cast, save, and share → Install page as app</strong>.', 'Click <strong>Install</strong>.'];
   showModal(`<div class="modal-in"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><div class="eyebrow">Install the app</div></div>
     <h2>Get the WFA app</h2><ol style="margin:0;padding-left:1.2em;line-height:1.8">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
-    <p class="muted">It opens in its own window (or from your home screen) with the WFA seal, and can show message pop-ups.</p></div>`);
+    <p class="muted">It opens in its own window (or from your home screen), and can show message pop-ups.</p></div>`);
 }
 function renderInstall(){ const el = document.getElementById('foot-install'); if (el) el.innerHTML = installHtml(); }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; renderInstall(); if (route() === 'account') render(); });
@@ -10826,7 +10839,7 @@ setInterval(() => liveRefresh(), 60000);
 function liveNotice(title, body, label, url, sticky){
   let el = document.getElementById('livebar');
   if (!el){ el = document.createElement('div'); el.id = 'livebar'; el.setAttribute('role', 'status');
-    el.style.cssText = 'position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:65;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--gold,#B8923A);border-radius:var(--radius);box-shadow:0 10px 28px rgba(0,0,0,.2);padding:12px 14px;display:flex;gap:12px;align-items:center;max-width:calc(100% - 32px);width:28rem';
+    el.style.cssText = 'position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:65;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--gold,#D2AC5F);border-radius:var(--radius);box-shadow:0 10px 28px rgba(0,0,0,.2);padding:12px 14px;display:flex;gap:12px;align-items:center;max-width:calc(100% - 32px);width:28rem';
     document.body.appendChild(el); }
   el.innerHTML = `<div style="flex:1;min-width:0"><strong>${esc(title || '')}</strong>${body ? `<div class="hint" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden">${esc(body)}</div>` : ''}</div>`
     + (label ? `<button class="btn small" id="livebar-go">${esc(label)}</button>` : '') + '<button class="modal-x" id="livebar-x" aria-label="Dismiss">×</button>';
@@ -10986,7 +10999,7 @@ document.addEventListener('click', async ev => {
     case 'install-iphone': installSteps(); break;
     case 'install-iphone-old': showModal(`<div class="modal-in"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><div class="eyebrow">Add to home screen</div></div>
       <h2>Get the WFA app on your iPhone</h2><ol style="margin:0;padding-left:1.2em;line-height:1.8"><li>Open this site in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> button (the square with an arrow).</li><li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li></ol>
-      <p class="muted">It opens like an app, with the WFA seal on your home screen.</p></div>`); break;
+      <p class="muted">It opens like an app, with its own icon on your home screen.</p></div>`); break;
     case 'notify-settings': notifySettings(); break;
     case 'vapid-gen': {
       // The key pair is made here in the browser; only the public key is saved to the site.
@@ -11873,7 +11886,7 @@ const MAIL_BLANK = () => ({ aud: 'all', ev: '', subject: '', body: '', closing: 
 // The standard look of club-address emails (the same as invite-officer's htmlEmail), for scheduled regular emails.
 function stdEmailHtml(md){
   return `<div style="font-family:Arial,Helvetica,sans-serif;width:100%;color:#0f1511">
-  <div style="background:#275D38;color:#ffffff;padding:14px 20px;font-weight:bold;letter-spacing:.04em;text-align:center">WOLVERINE FINANCE ASSOCIATION</div>
+  <div style="background:#185C33;color:#ffffff;padding:14px 20px;font-weight:bold;text-align:center">Wolverine Finance Association</div>
   <div style="padding:20px;font-size:15px;line-height:1.55">${mdToHtml(md)}</div>
   <div style="padding:0 20px 20px;font-size:12px;color:#56655a">Wolverine Finance Association &middot; Utah Valley University</div></div>`;
 }
