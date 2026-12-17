@@ -2703,7 +2703,7 @@ function jobLists(){
   const myYear = session ? (me() || {}).year : '', tooSenior = onlySaved ? [] : jobs.filter(j => jobTooSenior(j, myYear));
   if (tooSenior.length && !ui.jobMasters) for (let i = jobs.length - 1; i >= 0; i--) if (jobTooSenior(jobs[i], myYear)) jobs.splice(i, 1);
   // Signed in with something on the profile: the best matches go first. Nothing is hidden, and it can be switched off.
-  const mu = session ? me() : null, canMatch = !!(mu && mu.id && ((mu.interests || []).length || (mu.jobKinds || []).length || (mu.jobPlaces || []).length || (mu.jobFocus && mu.jobFocus !== 'both')));
+  const mu = session ? me() : null, canMatch = !!(mu && mu.id && ((mu.interests || []).length || (mu.jobKinds || []).length || (mu.jobPlaces || []).length || (mu.jobFocus && mu.jobFocus !== 'both') || mu.year === 'Graduate student'));
   const matching = canMatch && ui.jobMatch !== false, fit = matching ? new Map(jobs.map(j => [j, jobFit(j, mu)])) : null;
   if (matching) jobs.sort((a, b) => isPast(a) - isPast(b) || fit.get(b) - fit.get(a));
   // New for you goes on top, unless the person is searching, filtering, looking at saved jobs, or switched matching off.
@@ -2720,7 +2720,7 @@ function jobLists(){
       ${newShown.map(jobRow).join('')}
       ${fresh3.list.length > JOB_NEW_SHOW ? `<div><button class="btn ghost small" data-act="job-new-more">${ui.jobNewAll ? 'Show fewer' : `Show all ${fresh3.list.length} new matches`}</button></div>` : ''}</section>` : ''}
     <section class="stack" style="gap:10px"><div class="section-head"><h2>${newShown.length ? 'More openings' : 'Openings'}</h2><span class="muted">${jobs.length} ${jobs.length === 1 ? 'listing' : 'listings'}${filtered ? ' · <button class="btn ghost small" data-act="job-clear">Clear filters</button>' : ''}</span></div>
-      ${canMatch ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="hint">${matching ? 'Openings that fit your preferences are listed first.' : 'Listed newest first.'}</span><button class="btn ghost small" data-act="job-match-toggle">${matching ? 'Show newest first instead' : 'Show my matches first'}</button></div>` : ''}
+      ${canMatch ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="hint">${matching ? (myYear === 'Graduate student' ? 'Master’s openings and ones that fit your preferences are listed first.' : 'Openings that fit your preferences are listed first.') : 'Listed newest first.'}</span><button class="btn ghost small" data-act="job-match-toggle">${matching ? 'Show newest first instead' : 'Show my matches first'}</button></div>` : ''}
       ${tooSenior.length ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="hint">${ui.jobMasters ? `Including ${tooSenior.length} only open to master’s students or higher.` : `${tooSenior.length} only open to master’s students or higher ${tooSenior.length === 1 ? 'is' : 'are'} hidden, since your profile says ${esc(myYear.toLowerCase())}.`}</span><button class="btn ghost small" data-act="job-masters-toggle">${ui.jobMasters ? 'Hide them' : 'Show them'}</button></div>` : ''}
       ${session ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ${onlySaved ? '' : 'ghost '}small" data-act="job-saved-toggle" aria-pressed="${onlySaved}">★ My saved jobs (${nSaved})</button>${onlySaved ? '<button class="btn ghost small" data-act="job-saved-toggle">Show all openings</button><span class="hint">Only you can see what you’ve saved.</span>' : ''}</div>` : ''}
       ${jobs.slice(0, ui.jobShown || JOB_PAGE).map(jobRow).join('') || `<div class="empty">${onlySaved ? (nSaved ? 'None of your saved jobs match these filters.' : 'Nothing saved yet. Open a listing and choose Save to keep it here.') : filtered ? 'No openings match right now.' : 'No openings posted yet. Check back soon.'}</div>`}
@@ -4321,11 +4321,18 @@ function jobPrefsBox(){
       <span class="hint">Career interests: ${ints.length ? esc(ints.map(x => top.includes(x) ? x + ' ★' : x).join(', ')) : 'none picked yet'}. <a href="#account">Change them in My account</a>, where you can also star your top choices.</span>
       <div class="err"></div><div class="row">${pfButton(u, 'jobs')}</div></form></details>`;
 }
+// Grad students: master's-only openings in their career interests come first, then other openings in their interests, then
+// master's-only ones outside them. Only for the kinds of job they picked, so an internship doesn't outrank the full-time jobs they want.
+function jobGradTier(j, u, inInterests){
+  if (u.year !== 'Graduate student') return 0;
+  const kinds = u.jobKinds || [], masters = !!j.masters_only && (!kinds.length || kinds.includes(j.kind));
+  return (inInterests ? 2 : 0) + (masters ? 1 : 0);
+}
 // How well an opening fits someone's profile. Starred career paths count most, then other ticked ones, then the kind of job, the place, and big names or Utah.
 function jobFit(j, u){
   const names = (j.careers || []).map(jobCareerName), ints = u.interests || [], tops = (u.interestTop || []).filter(x => ints.includes(x)), kinds = u.jobKinds || [], places = u.jobPlaces || [], focus = u.jobFocus || 'both';
   const big = nlBigName(j), ut = nlUtah(j);
-  return (names.some(n => tops.includes(n)) ? 8 : names.some(n => ints.includes(n)) ? 4 : 0) + (kinds.includes(j.kind) ? 2 : 0)
+  return jobGradTier(j, u, names.some(n => ints.includes(n))) * 20 + (names.some(n => tops.includes(n)) ? 8 : names.some(n => ints.includes(n)) ? 4 : 0) + (kinds.includes(j.kind) ? 2 : 0)
     + (places.includes('any') || (places.includes('UT') && (j.states || []).includes('UT')) || (places.includes('remote') && j.remote) ? 1 : 0)
     + (focus === 'big' ? (big ? 2 : 0) : focus === 'utah' ? (ut ? 2 : 0) : big && ut ? 3 : big || ut ? 1 : 0);
 }
@@ -5991,7 +5998,8 @@ function nlJobsFor(u){
   const score = j => (likes.size && (j.careers || []).some(c => likes.has(jobCareerName(c))) ? 100 : 0) + (tops.size && (j.careers || []).some(c => tops.has(jobCareerName(c))) ? 60 : 0)
     + (kinds.length > 1 && j.kind === kinds[0] ? 40 : 0) + ({ wall_street: 25, buy_side: 25, big4: 20, consulting: 20, big_company: 18 }[(firmOf(j.company) || {}).kind] || 0)
     + ((j.states || []).includes('UT') || (firmOf(j.company) || {}).kind === 'utah' ? 10 : 0)
-    + (focus === 'big' && nlBigName(j) ? 60 : focus === 'utah' && nlUtah(j) ? 60 : 0);
+    + (focus === 'big' && nlBigName(j) ? 60 : focus === 'utah' && nlUtah(j) ? 60 : 0)
+    + (u ? jobGradTier(j, { year: u.year }, (j.careers || []).some(c => likes.has(jobCareerName(c)))) * 200 : 0);
   const sc = new Map(open.map(j => [j, score(j)]));
   const sorted = open.sort((a, b) => sc.get(b) - sc.get(a) || String(b.created_at).localeCompare(String(a.created_at)));
   return nlSpread(sorted, j => (j.careers || []).map(jobCareerName).filter(Boolean), likes, max);

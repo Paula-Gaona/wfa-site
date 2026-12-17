@@ -891,7 +891,9 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
             const kinds = kindsFor(m.year || ''), likes = new Set(m.interests || []), focus = m.job_focus || 'both';
             const score = (j: JobRow) => ((likes.size && (j.careers || []).some((c) => likes.has(careerName.get(c) || '')) ? 100 : 0)
               + (kinds.length > 1 && j.kind === kinds[0] ? 40 : 0) + (({ wall_street: 25, buy_side: 25, big4: 20, consulting: 20, big_company: 18 } as Record<string, number>)[kindOf(j.company)] || 0)
-              + (utah(j) ? 10 : 0) + (focus === 'big' && bigName(j) ? 60 : focus === 'utah' && utah(j) ? 60 : 0));
+              + (utah(j) ? 10 : 0) + (focus === 'big' && bigName(j) ? 60 : focus === 'utah' && utah(j) ? 60 : 0)
+              // Grad students: master's-only openings in their interests, then others in their interests, then other master's-only ones.
+              + (m.year === 'Graduate student' ? ((j.careers || []).some((c) => likes.has(careerName.get(c) || '')) ? 400 : 0) + (j.masters_only ? 200 : 0) : 0));
             // Master's-only openings (144-masters-only-jobs.sql) don't go to undergrads.
             const undergrad = ['Freshman', 'Sophomore', 'Junior', 'Senior'].includes(m.year || '');
             const list = open.filter((j) => kinds.includes(j.kind) && !(undergrad && j.masters_only)).map((j) => [j, score(j)] as [JobRow, number])
