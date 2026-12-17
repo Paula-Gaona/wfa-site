@@ -76,7 +76,8 @@ update public.job_postings set masters_only = true where id in (
   'a4b45197-40c8-4b22-b4ad-274b0bdbaf0b',
   '6912fe3a-fb7e-45e9-912c-b885be8c7e08',
   'a29af2bd-9f12-47f9-a4f3-cb47be5e9692',
-  '648bcb00-52d2-4f38-9596-aa42a16ace0b'
+  '648bcb00-52d2-4f38-9596-aa42a16ace0b',
+  '8053e865-179b-44b6-9ee4-661ecfbf022f'
 );
 -- Anything added since then whose title or description plainly says so.
 update public.job_postings set masters_only = true

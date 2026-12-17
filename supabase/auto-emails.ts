@@ -867,11 +867,17 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
         if (!claim.error) {
           const finish = (row: Record<string, unknown>) => db.from('job_digest_log').update(row).eq('week', week);
           const today = isoDay(Date.now());
-          const { data: jobRows } = await db.from('job_postings').select('id, kind, company, title, url, opens_on, closes_on, careers, states, remote, masters_only, created_at').is('mailed_at', null).neq('kind', 'employer');
+          // The database returns 1,000 rows at most per request, so read them in pages.
+          const jobRows: unknown[] = [];
+          for (let i = 0; i < 20000; i += 1000) {
+            const { data: page } = await db.from('job_postings').select('id, kind, company, title, url, opens_on, closes_on, careers, states, remote, masters_only, created_at').is('mailed_at', null).neq('kind', 'employer').order('id').range(i, i + 999);
+            jobRows.push(...(page || []));
+            if ((page || []).length < 1000) break;
+          }
           const { data: careerRows } = await db.from('careers').select('id, title');
           const { data: firmRows } = await db.from('notable_firms').select('name, kind, aliases');
           type JobRow = { id: string; kind: string; company: string; title: string; url: string; opens_on: string | null; closes_on: string | null; careers: string[]; states: string[]; remote: boolean; masters_only: boolean; created_at: string };
-          const open = ((jobRows || []) as JobRow[]).filter((j) => (!j.closes_on || j.closes_on >= today) && (!j.opens_on || j.opens_on <= today));
+          const open = (jobRows as JobRow[]).filter((j) => (!j.closes_on || j.closes_on >= today) && (!j.opens_on || j.opens_on <= today));
           const careerName = new Map((careerRows || []).map((c) => [c.id, c.title]));
           const norm = (x: string) => ' ' + String(x || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
           const firmList = (firmRows || []).map((f) => ({ kind: f.kind as string, names: [f.name, ...(f.aliases || [])].filter(Boolean).map(norm) }));
