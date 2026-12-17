@@ -3464,7 +3464,7 @@ function spkPreview(evId, pid){
   const g = guideOf(evId), people = guidePeople(evId), ok = people.filter(p => p.status === 'confirmed'), p = people.find(q => q.id === pid) || {}, at = ok.indexOf(p), own = (pid && spkPage(evId, pid)) || {}, nm = gpName(p).toLowerCase(), lead = g.lead || '';
   const qs = shiftDay(e.date, -7) > todayIso() ? [] : (db.evQuestions || []).filter(q => q.event_id === evId && q.starred && (ok.length < 2 || !(q.speakers || []).length || q.speakers.some(n => String(n).trim().toLowerCase() === nm))).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(q => q.question);
   return { title: e.title, date: e.date, start: e.start, end: e.end, loc: e.loc || 'Room to be announced', cat: e.cat, dress: e.dress, dress_note: e.dressNote, first: p.first || '', name: gpName(p), job: p.title, company: p.company,
-    talk: g.talk, target: g.target, sched: g.sched, n: e.cat === 'panel' ? ok.length : guestN(evId), pos: at < 0 ? 0 : at + 1, due: own.due || spkDue(e), info: own.info || {}, headshot: !!own.headshot_path, slides: own.slides_name || '', can_edit: true,
+    topics: g.topics, outline: g.outline, hostqs: g.hostqs, talk: g.talk, target: g.target, sched: g.sched, n: e.cat === 'panel' ? ok.length : guestN(evId), pos: at < 0 ? 0 : at + 1, due: own.due || spkDue(e), info: own.info || {}, headshot: !!own.headshot_path, slides: own.slides_name || '', can_edit: true,
     contact: lead ? { name: userName(lead), email: lead } : null, questions: qs };
 }
 function viewSpeaker(){
@@ -3490,15 +3490,16 @@ function viewSpeaker(){
     ...(panel ? [] : [[!i.topic, 'your topic', due], [!(x.slides || i.slides_link || i.slides_none), 'a first draft of your slides, if you’re using them', sdue]])].filter(n => n[0]);
   const yn = (id, val, label, hint) => `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ''}<select id="${id}"><option value="">Choose…</option><option value="yes" ${val === 'yes' ? 'selected' : ''}>Yes</option><option value="no" ${val === 'no' ? 'selected' : ''}>No</option></select></label>`;
   const fold = (title, md, open) => `<details class="panel spk-fold" data-fold="${title}" ${(ui.spkFolds || {})[token + title] ?? open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL)).replace(/<a href="http/g, '<a target="_blank" rel="noopener" href="http')}</div></details>`;
-  const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${panelParts(talk).map(([l]) => '- ' + (PANEL_PARTS_YOU[l] || l)).join('\n')}\n\nNo slides are needed. Our host will then ask each panelist about:\n${PANEL_HOST_QS.map(q => '- ' + q).join('\n')}` : talkOutline(talk).replace(/^## .*\n/, '').replace('cover the four points above in about', 'fill about');
+  const hostQs = panelHostQs(x), outline = panel ? '' : guestOutline(x, talk);
+  const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${toBullets(panelTopics(x, talk))}\n\nNo slides are needed.${hostQs.length ? ` Our host will then ask each panelist about:\n${toBullets(hostQs)}` : ''}` : '';
   return page(eyebrow, esc(x.title), `${pv ? `<div class="notice" style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span style="flex:1 1 16rem"><strong>Preview for officers.</strong> This is what ${pv.name ? esc(pv.name) : panel ? 'a panelist' : 'the speaker'} sees${pvWho && (guidePeople(pvEv).find(p => p.id === pvWho) || {}).status === 'confirmed' ? '' : ' once they’re confirmed and you send their link'}. Nothing can be filled in here.</span><button type="button" class="btn ghost small" data-act="guide-open" data-id="${esc(pvEv)}">Back to the guide</button></div>` : ''}<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
     <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
       ${dressLine(e) ? `<dt>What to wear</dt><dd>${esc(dressLine(e))}</dd>` : ''}<dt>Questions?</dt><dd>${who}</dd></dl></section>
-    ${panel ? fold('What to cover in your talk', cover, true) : fold('What we’d love to hear about', 'These are the main things our students want to hear from you:\n' + GUEST_TOPICS, true)}
+    ${panel ? fold('What to cover in your talk', cover, true) : fold('What we’d love to hear about', 'These are the main things our students want to hear from you:\n' + toBullets(guestTopics(x)), true)}
     ${(x.questions || []).length ? fold('Questions from students', 'These are the questions students will ask you during the Q&A:\n' + x.questions.map(q => '- ' + String(q).replace(/\s+/g, ' ')).join('\n'), true) : ''}
     ${fold('Schedule', (panel ? panelSched(e, T) : guestSched(e, T)).join('\n'))}
     ${fold('Parking and arrival', panel ? parkingMd(e, 25, 10) : parkingMd(e, 20, 15))}
-    ${panel ? '' : fold('Optional outline for your talk', cover)}
+    ${outline ? fold('Optional outline for your talk', outline) : ''}
     <div class="${left.length ? 'notice' : 'panel'}"><span>${left.length ? `<strong>Still to send:</strong><ul style="margin:4px 0 0;padding-left:1.2rem">${left.map(([, what, d]) => `<li>${what.charAt(0).toUpperCase() + what.slice(1)} <span class="hint">· ${by(d)}</span></li>`).join('')}</ul>` : '<strong>We have everything we need.</strong> You can still change anything below until the event.'}</span></div>
     <form id="f-speaker" data-token="${esc(token)}" novalidate><fieldset class="stack" ${pv ? 'disabled inert' : ''} style="gap:16px;border:0;padding:0;margin:0;min-width:0">
       <section class="panel stack" style="gap:12px"><div><h3 style="margin:0">About you</h3><span class="hint">This goes on our flyers and the event page.</span></div>
@@ -5291,7 +5292,7 @@ We would be glad to have you back.` };
 function panelMailText(key, e, o, c){
   const g = guideOf(e.id), ok = guidePeople(e.id).filter(p => p.status === 'confirmed'), N = panelPlan(g.target || ok.length).n, T = panelTimes(N, g.sched, evDur(e)), t = T.m.talk, n = NUM_WORDS[N] || N;
   const sched = panelSched(e, T).join('\n');
-  const parts = panelParts(t).map(([l]) => '- ' + (PANEL_PARTS_YOU[l] || l)).join('\n'), hostQs = PANEL_HOST_QS.map(q => '- ' + q).join('\n');
+  const parts = toBullets(panelTopics(g, t)), hostQs = toBullets(panelHostQs(g));
   const len = T.total === 120 ? 'Two hours' : T.total === 90 ? 'An hour and a half' : T.total === 60 ? 'One hour' : `${T.total} minutes`;
   if (key === 'invite') return { subject: 'Invitation to join our panel: {event}', closing: 'Sincerely,', body:
 `Hi {first},
@@ -5308,9 +5309,9 @@ We serve finance students at every level, from first-years exploring the field t
 - **Length:** ${len}, with up to ${GM_NETWORK} minutes of networking afterward
 
 ## What we’d love to hear about
-- What your field is, and what the day to day looks like
+${toLines(g.topics).length ? toBullets(panelTopics(g, t)) : `- What your field is, and what the day to day looks like
 - Your career path
-- Your advice for students
+- Your advice for students`}
 
 Please reply to let us know if you can join us on this date.` };
   if (key === 'page') return { subject: 'Your panelist page for {event}', closing: 'Thank you,', body:
@@ -5359,11 +5360,11 @@ ${ok.map((p, i) => `${i + 1}. **${gpName(p)}**${[p.title, p.company].filter(Bool
 ## Schedule
 ${sched}
 
-## Host questions
+${hostQs ? `## Host questions
 After the talks, our host will ask each panelist about:
 ${hostQs}
 
-${c.park}
+` : ''}${c.park}
 
 ## Questions from students
 {questions_week}` };
@@ -5463,7 +5464,9 @@ function guestSchedule(e){
     <span class="hint">Set this before you send the invitation. The invitation and the speaker’s page both use it. If you change it later, their page updates, but an email you already sent doesn’t.</span>
     <div class="table-wrap"><table><tbody>${rows.map(tr).join('')}<tr><td style="white-space:nowrap">Afterward</td><td>Networking with students</td><td style="white-space:nowrap">up to ${GM_NETWORK} min</td></tr></tbody></table></div>
     <div class="${over ? 'notice' : 'hint'}"><span><strong>${T.total} of ${T.len} minutes.</strong> ${!over ? 'Change any number. The Q&A gets whatever time is left, unless you set it yourself.' : over > 0 ? `That’s ${over} over. Shorten a part, or make the event longer under Edit details.` : `That leaves ${-over} spare. Lengthen a part, or end early.`}</span></div>
-    <span class="hint">The outline we suggest for ${T.n > 1 ? 'each' : 'the'} ${T.m.talk}-minute talk: background (about ${t.bg} min), career (about ${t.career} min), and advice (about ${t.advice} min).</span></section>`;
+    ${e ? `<div class="panel stack" id="guide-topics" style="gap:8px;padding:12px 14px"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>What we ask ${T.n > 1 ? 'each speaker' : 'the speaker'} to cover</strong>${toLines(guideOf(e.id).topics).length ? ' <span class="tag">Changed</span>' : ''}</span><button class="btn ghost small" data-act="tp-edit" data-id="${e.id}">Edit topics and outline</button></div>
+      <div>${mdToHtml(toBullets(guestTopics(guideOf(e.id))))}</div></div>` : ''}
+    ${e && typeof guideOf(e.id).outline === 'string' ? `<span class="hint">${guideOf(e.id).outline.trim() ? 'The outline for this event was changed by hand.' : 'No outline is shown for this event.'}</span>` : `<span class="hint">The outline we suggest for ${T.n > 1 ? 'each' : 'the'} ${T.m.talk}-minute talk: background (about ${t.bg} min), career (about ${t.career} min), and advice (about ${t.advice} min).</span>`}</section>`;
 }
 function panelSched(e, T){
   let at = 0;
@@ -5475,6 +5478,29 @@ const GUEST_TOPICS = `- **Your path:** your background and the key decisions tha
 - **Your work:** what a typical week looks like, what you love about it, and what’s hardest
 - **What mattered most:** the skills, technical and soft, and the relationships that moved your career forward
 - **Your advice:** what students should be doing now, and what you look for when adding someone to your team`;
+// An officer can change the topics and outline for one event ("Edit topics and outline" on its guide). g: what the guide saved;
+// the speaker's page gets the same fields. Nothing saved = the standard ones. An outline (or host questions) saved blank is left out.
+const toLines = v => String(v || '').split('\n').map(l => l.replace(/^\s*[-•*]\s+/, '').trim()).filter(Boolean), toBullets = l => l.map(x => '- ' + x).join('\n');
+const guestTopics = g => { const l = toLines(g.topics); return l.length ? l : toLines(GUEST_TOPICS); };
+const outlineStd = talk => talkOutline(talk).replace(/^## .*\n/, '').replace('cover the four points above in about', 'fill about');
+const guestOutline = (g, talk) => typeof g.outline === 'string' ? g.outline.trim() : outlineStd(talk);
+const panelTopicsStd = t => panelParts(t).map(([l]) => PANEL_PARTS_YOU[l] || l);
+const panelTopics = (g, t) => { const l = toLines(g.topics); return l.length ? l : panelTopicsStd(t); };
+const panelHostQs = g => typeof g.hostqs === 'string' ? toLines(g.hostqs) : PANEL_HOST_QS;
+function topicsModal(id){
+  const e = evById(id), g = guideOf(id), panel = e.cat === 'panel', cur = panel ? panelTopics(g, topicsTalk(e)) : guestTopics(g), cur2 = panel ? panelHostQs(g).join('\n') : guestOutline(g, topicsTalk(e));
+  const head = (t, k) => `<div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>${t}</strong><button type="button" class="linklike" data-act="tp-std" data-id="${id}" data-k="${k}">Use the standard ${k === '1' ? 'topics' : panel ? 'questions' : 'outline'}</button></div>`;
+  showModal(`<div class="modal-in stack" style="gap:14px"><div><button class="modal-x" data-act="close" aria-label="Close">×</button><h3 style="margin:0">${panel ? 'Topics and host questions' : 'Topics and outline'}</h3>
+      <div class="hint">Only for ${esc(e.title)}. ${panel ? 'Every panelist sees these' : guestN(id) > 1 ? 'Every speaker sees these' : 'The speaker sees these'} on their page as soon as you save. Emails you already sent don’t change.</div></div>
+    <div class="stack" style="gap:6px">${head(panel ? 'What each panelist covers' : 'What we’d love to hear about', '1')}<span class="hint">One per line. Put **two stars** on each side of words to make them bold.</span>
+      <textarea id="tp-1" aria-label="Topics" maxlength="2000" style="min-height:${panel ? 130 : 190}px">${esc(cur.join('\n'))}</textarea></div>
+    <div class="stack" style="gap:6px">${head(panel ? 'What the host asks afterward' : 'Optional outline for their talk', '2')}<span class="hint">${panel ? 'One per line. Clear it to leave the host questions out.' : 'Start a line with a dash for a bullet. Clear it to leave the outline out. If you change it, the minutes in it won’t update when the talk length does.'}</span>
+      <textarea id="tp-2" aria-label="${panel ? 'Host questions' : 'Outline'}" maxlength="6000" style="min-height:${panel ? 110 : 260}px">${esc(cur2)}</textarea></div>
+    <div class="err" id="tp-err"></div>
+    <div class="row" style="gap:8px"><button class="btn" data-act="tp-save" data-id="${id}">Save</button><button class="btn ghost" data-act="close">Cancel</button></div></div>`);
+}
+const topicsTalk = e => e.cat === 'panel' ? panelTimes(panelPlan(guideOf(e.id).target || guidePeople(e.id).filter(p => p.status === 'confirmed').length).n, guideOf(e.id).sched, evDur(e)).m.talk : guestTimesOf(e).m.talk;
+const topicsStd = e => e.cat === 'panel' ? [panelTopicsStd(topicsTalk(e)).join('\n'), PANEL_HOST_QS.join('\n')] : [toLines(GUEST_TOPICS).join('\n'), outlineStd(topicsTalk(e))];
 function talkOutline(talk){ const t = talkSplit(talk); return `## Optional outline for your presentation
 This is one way to cover the four points above in about ${talk} minutes. Please feel free to approach it differently.
 
@@ -5536,10 +5562,10 @@ We serve finance students at every level, from first-years exploring the field t
 - **Length:** ${total} minutes, with up to ${GM_NETWORK} minutes of networking afterward
 
 ## What we’d love to hear about
-- Your path and the decisions that got you where you are
+${toLines(guideOf(e.id).topics).length ? toBullets(guestTopics(guideOf(e.id))) : `- Your path and the decisions that got you where you are
 - What your work is really like
 - What mattered most in moving your career forward
-- Your advice for students
+- Your advice for students`}
 
 Please reply to let us know if you can join us. If the date or time doesn’t work, we’d be glad to find one that does.` };
     return { subject: 'Invitation to speak: {event}', closing: 'Sincerely,', body:
@@ -5581,7 +5607,7 @@ We would be excited to host you.` };
 
 Thank you for agreeing to speak! We’re excited to have you on ${niceDay(e.date)}.
 
-We made a page for you with what we’d love to hear about, the schedule, parking, and an optional outline for your talk. It’s also where you can send us what we need:
+We made a page for you with what we’d love to hear about, the schedule, ${guideOf(e.id).outline === '' ? 'and parking' : 'parking, and an optional outline for your talk'}. It’s also where you can send us what we need:
 
 {page_link}
 
@@ -7759,7 +7785,7 @@ function panelParts(t){
 const PANEL_HOST_QS = ['Typical pay at entry level and a few years in', 'Hours and lifestyle', 'What students should be doing now'];
 function panelSchedule(e, n){
   const dur = e ? evDur(e) : 0, len = dur || PANEL_LEN, sched = e ? guideOf(e.id).sched : ui.guideSched, T = panelTimes(n, sched, len), edited = Object.keys(T.set).length;
-  const per = Math.max(1, Math.round(T.m.host / (PANEL_HOST_QS.length * T.n)));
+  const gd = e ? guideOf(e.id) : {}, own = toLines(gd.topics).length, qs = panelHostQs(gd), per = Math.max(1, Math.round(T.m.host / (Math.max(1, qs.length) * T.n)));
   let at = 0;
   const tr = ([k, m, label]) => { const from = at; at += m; const v = k === 'talk' ? T.m.talk : m;
     return `<tr><td style="white-space:nowrap">${e && e.start ? clockAt(e, from) + '–' + clockAt(e, at) : m + ' min'}</td><td>${label}${T.set[k] != null ? ' <span class="tag">Changed</span>' : ''}</td>
@@ -7770,9 +7796,10 @@ function panelSchedule(e, n){
     <div class="table-wrap"><table><tbody>${panelRows(T).map(tr).join('')}<tr><td style="white-space:nowrap">Afterward</td><td>Networking. Panelists stay by their name card or field sign, so students can find them</td><td style="white-space:nowrap">up to 30 min</td></tr></tbody></table></div>
     <div class="${T.total === len ? 'hint' : 'notice'}"><span><strong>${T.total} of ${len} minutes.</strong> ${T.total === len ? 'Change any number to adjust the schedule by hand.' : T.total > len ? `That’s ${T.total - len} over. Shorten a part, or make the event longer.` : `That leaves ${len - T.total} spare. Lengthen a part, or end early.`}${dur && dur !== PANEL_LEN ? ` Sized for this event’s ${dur} minutes; a panel is usually planned for two hours.` : ''}</span></div>
     <div class="panel stack" style="gap:8px;padding:12px 14px">
-      <div><strong>Each panelist’s ${T.m.talk} minutes</strong><ul style="margin:4px 0 0;padding-left:1.2rem">${panelParts(T.m.talk).map(([l, m]) => `<li>${l} <span class="hint">· about ${halves(m)} min</span></li>`).join('')}</ul>
+      <div><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>Each panelist’s ${T.m.talk} minutes</strong>${own ? ' <span class="tag">Changed</span>' : ''}</span>${e ? `<button class="btn ghost small" data-act="tp-edit" data-id="${e.id}">Edit topics and host questions</button>` : ''}</div>
+        ${own ? mdToHtml(toBullets(panelTopics(gd, T.m.talk))) : `<ul style="margin:4px 0 0;padding-left:1.2rem">${panelParts(T.m.talk).map(([l, m]) => `<li>${l} <span class="hint">· about ${halves(m)} min</span></li>`).join('')}</ul>`}
         <span class="hint">Panelists don’t bring slides. The club shows one slide for each: their name, title, field, and a QR code to their LinkedIn if they agreed.</span></div>
-      <div><strong>Host questions</strong> <span class="hint">About ${per === 1 ? 'a minute' : per + ' minutes'} per panelist, starting with a different panelist each time</span><ol style="margin:4px 0 0;padding-left:1.2rem"><li>${PANEL_HOST_QS[0]}</li><li>${PANEL_HOST_QS[1]} (optional: cut this first if you’re running behind)</li><li>${PANEL_HOST_QS[2]}</li></ol></div>
+      ${qs.length ? `<div><strong>Host questions</strong>${typeof gd.hostqs === 'string' ? ' <span class="tag">Changed</span>' : ''} <span class="hint">About ${per === 1 ? 'a minute' : per + ' minutes'} per panelist, starting with a different panelist each time</span><ol style="margin:4px 0 0;padding-left:1.2rem">${qs.map((q, i) => `<li>${mdInline(q)}${i === 1 && typeof gd.hostqs !== 'string' ? ' (optional: cut this first if you’re running behind)' : ''}</li>`).join('')}</ol></div>` : '<div><strong>Host questions</strong> <span class="hint">None for this panel. Set “Host questions” to 0 minutes in the schedule to use the time for something else.</span></div>'}
       <div><strong>Host notes</strong><ul style="margin:4px 0 0;padding-left:1.2rem"><li>Introduce each panelist briefly, by name and title, and seat them in speaking order, left to right as the audience sees them.</li>
         <li>Talks are timed. The timekeeper holds up a “1 minute” card, then a “time” card. If a panelist keeps going, step in at their next pause: “Thank you. We’ll come back to that in the questions,” and introduce the next one.</li>
         <li>Call on the students whose questions were starred, going from one panelist’s field to the next so nobody is left out.</li><li>Keep a few backup questions ready for the live questions.</li><li>If the room goes quiet, wrap up and start the networking early.</li>
@@ -11601,6 +11628,13 @@ document.addEventListener('click', async ev => {
       const r = await sb.from('events').update({ speakers: sp }).eq('id', id).select('id');
       if (r.error) toast(errMsg(r.error)); else if (Array.isArray(r.data) && !r.data.length) toast('Only a president can change an event that’s already posted. Ask one to press this button.');
       else { e.speakers = sp; await load(); render(); toast('The event page now lists them'); } break; }
+    case 'tp-edit': if (evById(id)) topicsModal(id); break;
+    case 'tp-std': document.getElementById('tp-' + t.dataset.k).value = topicsStd(evById(id))[+t.dataset.k - 1]; break;
+    case 'tp-save': { const e = evById(id), panel = e.cat === 'panel', [std, std2] = topicsStd(e), tidy = v => v.replace(/\r/g, '').split('\n').map(l => l.trimEnd()).join('\n').trim();
+      const a = toLines(document.getElementById('tp-1').value).join('\n'), b = panel ? toLines(document.getElementById('tp-2').value).join('\n') : tidy(document.getElementById('tp-2').value);
+      if (!a){ document.getElementById('tp-err').textContent = 'Add at least one topic, or use the standard ones.'; break; }
+      // The same as the standard = nothing saved, so it keeps following the talk length.
+      closeModal(); await saveGuide(id, { topics: a === std ? undefined : a, [panel ? 'hostqs' : 'outline']: b === tidy(std2) ? undefined : b }, 'Saved. Their page shows it now.'); break; }
     case 'ps-reset': if (evById(id)) await saveGuide(id, { sched: {}, talk: null }, 'Back to the suggested schedule'); else { ui[t.dataset.guest ? 'guestSched' : 'guideSched'] = null; render(); } break;
     case 'sched-go': closeModal(); ui.guideEv = id; ui.officerTab = 'guide'; if (route() !== 'officer') location.hash = 'officer/guide'; else { history.pushState(null, '', ui._hash = '#officer/guide'); render(); }
       setTimeout(() => { const el = document.getElementById('guide-sched'); if (el) el.scrollIntoView({ block: 'center' }); }, 150); break;
