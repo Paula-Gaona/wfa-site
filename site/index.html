@@ -7820,7 +7820,24 @@ const GUIDE_STEPS = [
     [['Send a thank-you to the speaker'], ['Return the borrowed sign holders'], ['Check that attendance is complete'], ['Post a recap with photos', 2]]]
 ];
 // Virtual guest speakers and panels. Steps that don't change keep the same task names, so a checklist can be switched over.
-const V_CALL = 'Make the meeting from a club or UVU account, then paste the link under Edit details. Teams works through your UVU account. A free Zoom account ends group calls at 40 minutes.';
+const V_CALL = 'Use the Create the Teams meeting button at the top of this guide, set the meeting options listed there, then paste the link under Edit details. Teams works through your UVU account. A free Zoom account ends group calls at 40 minutes.';
+// Opens Teams' new-meeting form with the event's title, time, and a note filled in. Teams can't take meeting options from a link, so those are a checklist.
+function teamsNewUrl(e){
+  const stamp = hhmm => { const ms = mtMs(e.date, hhmm), off = mtOffset(ms), p = n => String(Math.abs(n)).padStart(2, '0'); return `${e.date}T${hhmm}:00${off < 0 ? '-' : '+'}${p(Math.trunc(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}`; };
+  const q = { subject: e.title, content: 'Wolverine Finance Association: ' + e.title };
+  if (e.start){ q.startTime = stamp(e.start); if (e.end) q.endTime = stamp(e.end); }
+  return 'https://teams.microsoft.com/l/meeting/new?' + Object.entries(q).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+}
+const TEAMS_OPTIONS = [['Who can bypass the lobby', 'Everyone, so the host isn’t letting students in one at a time'], ['Who can present', 'Only organizers and co-organizers. Make each speaker a presenter when they join'], ['Co-organizers', 'Add the call host and a backup, so either can run the call'],
+  ['Allow mic for attendees', 'Off. The call host can turn on one student’s mic for a question'], ['Meeting chat', 'On, for questions and the check-in code'], ['Record automatically', 'Off. Record only if the speakers said yes on their page'], ['Allow attendance report', 'On, so you can upload the list to the event afterward']];
+function teamsBox(e){
+  const list = `<ul style="margin:6px 0 0;padding-left:1.2em">${TEAMS_OPTIONS.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('')}</ul>`;
+  if (e.joinUrl) return `<details class="card" style="padding:12px 16px"><summary style="cursor:pointer;font-weight:600">Teams meeting settings to check</summary><div class="hint" style="margin-top:6px">In Teams, open the meeting and choose Meeting options.</div>${list}</details>`;
+  return `<div class="notice stack" style="gap:8px"><span><strong>There’s no link to join yet.</strong> The speaker page, the 1-week email, and everyone who RSVPs need it.</span>
+    <ol style="margin:0;padding-left:1.3em"><li>Create the meeting. The button opens Teams with the title${e.start ? ' and time' : ''} filled in. Sign in with your UVU account and save it.</li>
+    <li>Open the meeting in Teams, choose <strong>Meeting options</strong>, and set these:${list}</li><li>Copy the meeting’s join link and paste it here under <strong>Edit details</strong>.</li></ol>
+    <div><a class="btn small" href="${esc(teamsNewUrl(e))}" target="_blank" rel="noopener">Create the Teams meeting ↗</a></div></div>`;
+}
 const V_FLYER = 'Follow the UVU design standards at the bottom of this page, and say clearly that it’s online. Send them to Emmy for approval, with a 2160x3840 pixel version for the WSB screens and one the same size without QR codes for the WSB Instagram. Send the files to Todd to print.';
 const V_WRAP = n => [[1, 'The day after', 'Thank ' + n, `Put two or three things students said they learned in the thank-you email: use what you saved from the chat, or the comments in Officer tools → Event surveys, and leave out names. The email also asks if we can tag them on LinkedIn. Check that attendance is complete, too: on the event, you can upload the attendance list from Teams or Zoom.`, 'thanks', '',
     [[n === 'the speaker' ? 'Send a thank-you to the speaker' : 'Send a thank-you to each panelist'], ['Check that attendance is complete']]],
@@ -8636,7 +8653,7 @@ function guideBody(){
           <span class="hint">This turns the steps below into a checklist with due dates, which you tick off right on each step. The officer running the event gets a reminder the day before each one is due.</span>`}
     </section>` : ''}
     ${swap ? `<div class="notice stack" style="gap:8px"><span><strong>${virt ? 'This event is virtual now' : 'This event is in person now'}, but ${swap.drop.length ? 'its checklist' : 'its list of roles'} still has ${virt ? 'in-person' : 'virtual'} ${swap.drop.length ? 'steps' : 'ones'}.</strong> Updating swaps out ${[swap.drop.length ? `${swap.drop.length} unfinished step${swap.drop.length === 1 ? '' : 's'}` : '', swap.gone.length ? `${swap.gone.length} role${swap.gone.length === 1 ? '' : 's'} nobody is on` : '', swap.redo.size ? `the instructions for ${[...swap.redo.keys()].join(' and ')}` : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ', and $1')}. Finished steps and filled roles stay.</span><div><button class="btn small" data-act="guide-swap" data-id="${e.id}">Update for ${virt ? 'a virtual' : 'an in-person'} event</button></div></div>` : ''}
-    ${virt && !e.joinUrl && !isPast(e) ? `<div class="notice"><span><strong>There’s no link to join yet.</strong> Add it under Edit details. The speaker page, the 1-week email, and everyone who RSVPs need it.</span></div>` : ''}
+    ${virt && !isPast(e) ? teamsBox(e) : ''}
     ${e && isWs ? wsBox(e) : ''}
     ${e && (!isWs || g.outside) ? guidePeopleSection(e, isPanel) : ''}
     ${isPanel ? panelSchedule(e, target) : isWs ? '' : guestSchedule(e)}
