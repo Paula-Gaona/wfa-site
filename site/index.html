@@ -5485,7 +5485,7 @@ ${c.virt ? V_SAID : M_SAID}
 We’d love to stay in touch:
 - Students may reach out to connect with you on LinkedIn
 ${c.virt ? V_POST : M_POST}
-- If your firm has internships or openings you’d like in front of our members, send them our way. We’ll post them on our job board and send our members an announcement about them, so they don’t get lost among the other listings
+- If {firm} has internships or openings you’d like in front of our members, send them our way. We’ll post them on our job board and send our members an announcement about them, so they don’t get lost among the other listings
 
 Thank you again. We hope to host you again soon.` };
 }
@@ -5622,6 +5622,7 @@ This is one way to cover the four points above in about ${talk} minutes. Please 
 function joinMd(e, url, phone, panel){
   return `- **The link:** ${/^https?:\/\//i.test(url || '') ? url : 'we’ll add it here before the event'}
 - **Join at ${clockAt(e, -V_EARLY)} Mountain Time**, ${V_EARLY} minutes before we start, so we can test your sound${panel ? ' and camera' : ', camera, and slides'} together
+- You’ll land in a waiting room first, and we’ll let you in right away
 - Use a computer instead of a phone if you can, somewhere quiet with a strong connection${panel ? '' : '\n- If you’re using slides, have them open and ready to share. We’ll keep a copy in case sharing doesn’t work'}
 - Students can ask questions in the chat. A moderator will read them out during the Q&A
 - If you have trouble joining, ${phone ? `text **${phone}**` : 'text the number in the email we’ll send the week before'}`;
@@ -5793,7 +5794,7 @@ ${virt ? V_SAID : M_SAID}
 We’d love to stay in touch:
 - Students may reach out to connect with you on LinkedIn
 ${virt ? V_POST : M_POST}
-- If your firm has internships or openings you’d like in front of our members, send them our way. We’ll post them on our job board and send our members an announcement about them, so they don’t get lost among the other listings
+- If {firm} has internships or openings you’d like in front of our members, send them our way. We’ll post them on our job board and send our members an announcement about them, so they don’t get lost among the other listings
 
 Thank you again. We hope to host you again soon.` };
 }
@@ -5837,8 +5838,9 @@ function packFill(tpl, p, pk){
       : `## We have everything we need\nThank you for sending ${join(have)}. There’s nothing else we need from you right now.`,
     questions_week: list ? 'These are the questions students will ask you during the Q&A:\n' + list : 'We’ll send you the questions students will ask during the Q&A a few days before the event.',
     page_link: pg ? spkLink(pg) : '', page_due: pg && pg.due ? 'By ' + niceDay(pg.due) : 'As soon as you can', slides_due: pg && pg.due ? 'By ' + niceDay(spkSlidesDue(e.date, pg.due)) : 'As soon as you can',
+    firm: String(p.company || '').trim() || 'your firm',
     questions_final: list ? '\n## Questions from students\nThese are the questions students will ask you during the Q&A:\n' + list + '\n' : '' };
-  return String(tpl).replace(/\{(first|event|date|time|location|site|position|missing|questions_week|questions_final|page_link|page_due|slides_due)\}/g, (_, k) => vals[k]);
+  return String(tpl).replace(/\{(first|event|date|time|location|site|position|missing|questions_week|questions_final|page_link|page_due|slides_due|firm)\}/g, (_, k) => vals[k]);
 }
 // The list: one email per person, each with its own copy and Outlook buttons, and a tick for when it's gone.
 function guestPackModal(){
@@ -7828,7 +7830,7 @@ function teamsNewUrl(e){
   if (e.start){ q.startTime = stamp(e.start); if (e.end) q.endTime = stamp(e.end); }
   return 'https://teams.microsoft.com/l/meeting/new?' + Object.entries(q).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
 }
-const TEAMS_OPTIONS = [['Who can bypass the lobby', 'Everyone, so the host isn’t letting students in one at a time'], ['Who can present', 'Only organizers and co-organizers. Make each speaker a presenter when they join'], ['Co-organizers', 'Add the call host and a backup, so either can run the call'],
+const TEAMS_OPTIONS = [['Who can bypass the lobby', 'Only organizers and co-organizers. Everyone else waits in the lobby: let the speakers in for the tech check, then click Admit all in the People list at start time'], ['Who can present', 'Only organizers and co-organizers. Make each speaker a presenter when they join'], ['Co-organizers', 'Add every officer with a role on the call, so they skip the lobby and any of them can run it'],
   ['Allow mic for attendees', 'Off. The call host can turn on one student’s mic for a question'], ['Meeting chat', 'On, for questions and the check-in code'], ['Record automatically', 'Off. Record only if the speakers said yes on their page'], ['Allow attendance report', 'On, so you can upload the list to the event afterward']];
 function teamsBox(e){
   const list = `<ul style="margin:6px 0 0;padding-left:1.2em">${TEAMS_OPTIONS.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('')}</ul>`;
@@ -7842,7 +7844,7 @@ const V_FLYER = 'Follow the UVU design standards at the bottom of this page, and
 const V_WRAP = n => [[1, 'The day after', 'Thank ' + n, `Put two or three things students said they learned in the thank-you email: use what you saved from the chat, or the comments in Officer tools → Event surveys, and leave out names. The email also asks if we can tag them on LinkedIn. Check that attendance is complete, too: on the event, you can upload the attendance list from Teams or Zoom.`, 'thanks', '',
     [[n === 'the speaker' ? 'Send a thank-you to the speaker' : 'Send a thank-you to each panelist'], ['Check that attendance is complete']]],
   [2, 'Once they reply', 'Post a thank-you on LinkedIn', `Tag ${n} only if they said it’s okay. Use a screenshot only if they said yes to that on their page.`, '', '', [['Post a thank-you on LinkedIn']]]];
-const V_DAYOF = n => [0, 'The day of the event', 'Run the tech check and the call', `Open the call 20 minutes early. When ${n} join${n === 'the speaker' ? 's' : ''}, test sound${n === 'the speaker' ? ', camera, and screen sharing' : ' and camera'}. Record only if ${n === 'the speaker' ? 'they' : 'everyone'} said yes on their page. Put the check-in code in the chat near the end, ask students to type one thing they learned, and save the chat before you close the call.`, '', '',
+const V_DAYOF = n => [0, 'The day of the event', 'Run the tech check and the call', `Open the call 20 minutes early. Officers who are co-organizers get straight in, and everyone else waits in the lobby. Let ${n} in when they join and test sound${n === 'the speaker' ? ', camera, and screen sharing' : ' and camera'}. Record only if ${n === 'the speaker' ? 'they' : 'everyone'} said yes on their page. At start time, click Admit all in the People list, and keep letting latecomers in. Put the check-in code in the chat near the end, ask students to type one thing they learned, and save the chat before you close the call.`, '', '',
     [['Open the call 20 minutes early and run the tech check'], ['Put the check-in code in the chat'], ['Ask students for one thing they learned, and save the chat']]];
 const pickStep = (S, what, f) => { const s = [...S.find(x => x[2] === what)]; return f ? f(s) || s : s; };
 const V_GUIDE_STEPS = [
@@ -9575,8 +9577,8 @@ const ROLE_PRESETS = [
 // The usual roles officers have saved (role_presets), or the built-in list above.
 // [same shape as ROLE_PRESETS] A virtual event's usual roles.
 const V_ROLE_PRESETS = [
-  ['before', 'Call host', 20, 1, 'Open the call 20 minutes early and run the tech check with the speakers: sound, camera, and sharing slides. Let people in, keep everyone but the speaker muted, and share the club’s slides. Record only if the speakers said yes. At the end, save the attendance list and the chat.'],
-  ['during', 'MC', 15, 1, 'Welcome everyone, give a quick WFA plug, and introduce the speakers with their short bios. Ask the pre-submitted questions first, then the ones from the chat. Close by thanking the speakers.', true],
+  ['before', 'Call host', 20, 1, 'Open the call 20 minutes early and run the tech check with the speakers: sound, camera, and sharing slides. Let the speakers in from the lobby first, then click Admit all at start time and keep letting latecomers in. Keep everyone but the speaker muted, and share the club’s slides. Record only if the speakers said yes. At the end, save the attendance list and the chat.'],
+  ['during', 'MC', 15, 1, 'Welcome everyone, give a quick WFA plug, and tell them how to turn on captions (More, then Language and speech, then Show live captions). Introduce the speakers with their short bios. Ask the pre-submitted questions first, then the ones from the chat. Close by thanking the speakers.', true],
   ['during', 'Chat moderator', 15, 1, 'Watch the chat and pass the best questions to the MC. Help anyone who can’t hear or see. Post the speakers’ LinkedIn links if they agreed. Near the end, post the check-in code and ask everyone to type one thing they learned.'],
   ['during', 'Timekeeper', 10, 1, 'Message the speaker in the chat at 10 minutes, 5 minutes, and time, so the event ends on time.'],
   ['during', 'Screenshots / social', 10, 1, 'If the speakers said it’s okay, take a few screenshots for the thank-you post on LinkedIn. Skip the chat and anything private.']
