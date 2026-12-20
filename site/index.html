@@ -5307,7 +5307,7 @@ const GM_ARRIVE = 12, GM_INTRO = 3, GM_WRAP = 5, GM_NETWORK = 30, GM_FIXED = GM_
 // A sensible default speech length: what the event has left after the fixed blocks and a 15-minute Q&A, split between the speakers.
 function talkDefault(e, n){ const d = evDur(e) || 60; return Math.min(45, Math.max(10, Math.round((d - gmFixed(e) - 15) / Math.max(1, n) / 5) * 5)); }
 // Virtual events: people only need a few minutes to join, and speakers join early for a tech check.
-const V_ARRIVE = 2, V_EARLY = 15, V_TEST = 'You join early, and we test your sound, camera, and slides together';
+const V_ARRIVE = 5, V_EARLY = 15, V_TEST = 'You join early, and we test your sound, camera, and slides together';
 const gmArrive = e => e && e.virtual ? V_ARRIVE : GM_ARRIVE, gmFixed = e => gmArrive(e) + GM_INTRO + GM_WRAP;
 // Which email is due, going by how far away the event is.
 function guestMailDue(e){
