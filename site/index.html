@@ -5429,12 +5429,12 @@ If you have any questions, just reply to this email.` };
 
 ## The details
 - **Date and time:** ${c.when}
-- **Location:** ${c.loc}
+- **Location:** ${c.virt && e.joinUrl ? 'Online\n- **Link to join:** ' + e.joinUrl : c.loc}
 - **Format:** Panel discussion with Q&A
 
 {missing}
 
-Next week we’ll send your talk length and speaking position, the questions our host will ask, and ${c.virt ? 'the link to join' : 'parking and arrival instructions'}.` };
+Next week we’ll send your talk length and speaking position, the questions our host will ask, and ${c.virt ? (e.joinUrl ? 'the link again' : 'the link to join') : 'parking and arrival instructions'}.` };
   if (key === 'one_week') return { subject: c.virt ? 'Your talk and link to join {event} on {date}' : 'Your talk, parking, and arrival for {event} on {date}', closing: 'See you soon,', body:
 `Hi {first},
 
@@ -5732,12 +5732,12 @@ If you have any questions, just reply to this email.` };
 
 ## The details
 - **Date and time:** ${when}
-- **Location:** ${loc}
+- **Location:** ${virt && e.joinUrl ? 'Online\n- **Link to join:** ' + e.joinUrl : loc}
 - **Format:** Presentation with Q&A
 
 {missing}
 
-Next week we’ll send ${virt ? 'the link to join' : 'parking and arrival instructions, where your guide will meet you,'} and the questions students will ask.` };
+Next week we’ll send ${virt ? (e.joinUrl ? 'the link again' : 'the link to join') : 'parking and arrival instructions, where your guide will meet you,'} and the questions students will ask.` };
   if (virt && key === 'one_week') return { subject: 'Your link to join {event} on {date}', closing: 'See you soon,', body:
 `Hi {first},
 
