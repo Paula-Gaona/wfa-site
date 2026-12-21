@@ -223,23 +223,30 @@ function linkEmail(r: LinkRow, site: string) {
     text: `${hello}\n\n${lead}\n\n${r.url}${after.map((x) => `\n\n${x}`).join('')}\n\nEvent page: ${page}` };
 }
 
-// The confirmation a firm gets after registering for a career fair.
+// What a firm gets after registering for a career fair ('waiting' for approval, or on 'standby' when the fair was full),
+// and when an officer approves it ('approved'). '' is the wording from before approvals (147-fair-approval.sql not run yet).
+type FairKind = '' | 'waiting' | 'standby' | 'approved';
 type FairFirm = { org: string; name: string; reps: number; people: { name: string }[]; edit_token: string };
 type FairEvent = { title: string; date: string; start_time: string; end_time: string; loc: string };
-function fairConfirmEmail(f: FairFirm, ev: FairEvent, intro: string, site: string) {
+function fairConfirmEmail(f: FairFirm, ev: FairEvent, intro: string, site: string, kind: FairKind = '') {
   const start = mtMs(ev.date, ev.start_time), end = mtMs(ev.date, ev.end_time), url = `${site}/#fair/edit/${f.edit_token}`, contact = `${site}/#contact`;
   const names = (f.people || []).map((p) => p.name), more = Math.max(0, f.reps - names.length);
   const list = [...names, ...(more && names.length ? [`${more} more not named yet`] : [])];
   const who = !names.length ? 'no names yet' : list.length > 2 ? `${list.slice(0, -1).join(', ')}, and ${list[list.length - 1]}` : list.join(' and ');
   const facts = [['When', `${fmtDay(start)}, ${fmtTime(start)} to ${fmtTime(end)} (Mountain Time)`], ['Where', ev.loc || 'To be announced'], ['People coming', `${f.reps} (${who})`]];
-  const hello = `Hi ${f.name.trim().split(/\s+/)[0]},`, thanks = `Thank you for registering ${f.org} for ${ev.title}. We're glad to have you!`;
-  const use = `Use your private link to update your registration, any time until the fair. You can change who's coming (up to 3 people) and what you're hiring for, or cancel if you can't make it.`;
+  const hello = `Hi ${f.name.trim().split(/\s+/)[0]},`;
+  const thanks = kind === 'approved' ? `Good news! ${f.org}'s spot at ${ev.title} is confirmed.`
+    : `Thank you for registering ${f.org} for ${ev.title}.` + (kind === 'waiting' ? " An officer will review your registration, and we'll email you once it's approved."
+      : kind === 'standby' ? ` The fair is full right now, so ${f.org} is on standby. We'll email you if a spot opens.` : " We're glad to have you!");
+  const use = `Use your private link to ${kind === 'waiting' || kind === 'standby' ? 'check your status or ' : ''}update your registration, any time until the fair. You can change who's coming (up to 3 people) and what you're hiring for, or cancel if you can't make it.`;
+  if (kind === 'waiting' || kind === 'standby') intro = '';   // the page's message (cost, parking, setup) goes out once they're approved
+  const lead = kind === 'approved' ? "You're approved" : kind === 'standby' ? "You're on standby" : kind === 'waiting' ? 'We received your registration' : "You're registered";
   const share = 'Anyone with this link can change your registration, so please only share it with your team.';
-  const bye = 'We look forward to seeing you there!', sign = 'Wolverine Finance Association';
+  const bye = kind === 'waiting' ? "We'll be in touch soon." : kind === 'standby' ? 'Thank you for your interest in meeting our students.' : 'We look forward to seeing you there!', sign = 'Wolverine Finance Association';
   const note = "You're getting this because this email address was used to register for a WFA career fair. If that wasn't you, please tell us on our Contact page.";
   const p = (html: string) => `<p style="margin:0 0 12px">${html}</p>`;
   return {
-    subject: `You're registered: ${ev.title} on ${fmtDay(start).replace(/^\w+, /, '')}`.replace(/[\r\n]+/g, ' '),
+    subject: `${lead}: ${ev.title} on ${fmtDay(start).replace(/^\w+, /, '')}`.replace(/[\r\n]+/g, ' '),
     html: htmlEmail(p(escHtml(hello)) + p(escHtml(thanks)) + p(facts.map(([k, v]) => `<strong>${k}:</strong> ${escHtml(v)}`).join('<br>'))
       + (intro ? `<p style="margin:0 0 12px;white-space:pre-wrap">${escHtml(intro)}</p>` : '') + p(escHtml(use)), { label: 'Update Registration', url }, escHtml(note),
       p(escHtml(share)) + p(`If you have a question, reach us through our <a href="${escHtml(contact)}" style="color:#185C33">Contact page</a>.`) + p(escHtml(bye)) + p(escHtml(sign))),
@@ -492,7 +499,8 @@ ${lastNote}`
         const { data: ev } = await db.from('events').select('title, date, start_time, end_time, loc').eq('id', f.event_id).single();
         const { data: reg } = await db.from('fair_reg').select('intro').eq('event_id', f.event_id).maybeSingle();
         if (!ev) continue;
-        const mail = fairConfirmEmail(f, ev, String(reg?.intro || '').trim(), site);
+        const { data: st } = await db.rpc('fair_status_of', { p_id: f.id });   // null until 147-fair-approval.sql is run
+        const mail = fairConfirmEmail(f, ev, String(reg?.intro || '').trim(), site, st === 'standby' ? 'standby' : st ? 'waiting' : '');
         const { data: mine } = await db.from('fair_firms').update({ confirm_sent_at: new Date().toISOString() }).eq('id', f.id).is('confirm_sent_at', null).select('id');
         if (!mine?.length) continue;   // another run has it
         const r = await resendBatch([{ to: [f.email], subject: mail.subject, html: mail.html, text: mail.text }]);
@@ -500,6 +508,23 @@ ${lastNote}`
         await new Promise((res) => setTimeout(res, 600));   // stay under Resend's rate limit
       }
     } catch (_) { /* not set up yet (135-fair-confirmation-email.sql) */ }
+
+    // Career fair approvals (see 147-fair-approval.sql): email each firm once when an officer approves it. Claimed the same way.
+    try {
+      const { data: firms } = await db.from('fair_firms').select('id, event_id, org, name, email, reps, people, edit_token').is('approve_sent_at', null).is('canceled_at', null)
+        .gte('approved_at', new Date(Date.now() - DAY).toISOString()).order('approved_at').limit(50);
+      for (const f of firms || []) {
+        const { data: ev } = await db.from('events').select('title, date, start_time, end_time, loc').eq('id', f.event_id).single();
+        const { data: reg } = await db.from('fair_reg').select('intro').eq('event_id', f.event_id).maybeSingle();
+        if (!ev) continue;
+        const mail = fairConfirmEmail(f, ev, String(reg?.intro || '').trim(), site, 'approved');
+        const { data: mine } = await db.from('fair_firms').update({ approve_sent_at: new Date().toISOString() }).eq('id', f.id).is('approve_sent_at', null).select('id');
+        if (!mine?.length) continue;   // another run has it
+        const r = await resendBatch([{ to: [f.email], subject: mail.subject, html: mail.html, text: mail.text }]);
+        if (!r.ok) await db.from('fair_firms').update({ approve_sent_at: null }).eq('id', f.id);
+        await new Promise((res) => setTimeout(res, 600));   // stay under Resend's rate limit
+      }
+    } catch (_) { /* not set up yet (147-fair-approval.sql) */ }
 
     // New questions (Contact page) and partner inquiries (Partner with us): tell the presidents and the Communications
     // branch once each (see 54-question-notifications.sql). Works even when the event emails are off.
