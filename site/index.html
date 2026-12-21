@@ -1686,7 +1686,10 @@ function vmDraft(l, key){
   // In person and online sections: ask for a Canvas announcement for the online ones, right after the visit request.
   if (key !== 'online' && !l.online && /^Online:/i.test(l.sections || '')){ const k = paras.findIndex(p => p.includes('?'));
     paras.splice(k >= 0 ? k + 1 : Math.max(1, paras.length - 2), 0, 'For your online sections, would you also be willing to post a short Canvas announcement? We can send the text and a flyer, ready to post.'); }
-  return { subject: fill(subj), body: fill(paras.join('\n\n')) };
+  // The sign-off uses the officer's own site signature, as plain text (Outlook's compose link can't carry formatting).
+  const SIG_END = /\[Name\](\n\[Title\])?\nWolverine Finance Association\s*$/, joined = paras.join('\n\n');
+  const text = SIG_END.test(joined) ? fill(joined.replace(SIG_END, '')) + mdToPlain(sigFill(mySig())) : fill(joined);
+  return { subject: fill(subj), body: text };
 }
 // Leadership edits the standard wording here. [Professor], [Class], [Name], and [Title] are filled in for each email.
 function vmTplEditor(){
