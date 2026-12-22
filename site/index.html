@@ -5666,11 +5666,11 @@ function parkingMd(e, a, b, phone, guide){
 // When a speaker's bio and headshot are due: 5 weeks before the event or a week after their link is sent, whichever is
 // sooner. If 5 weeks before has passed, or is less than 3 days away, they get the week. '' = as soon as they can.
 function spkDue(e, from = todayIso()){
-  const five = shiftDay(e.date, -35), week = shiftDay(from, 7), due = five >= shiftDay(from, 3) && five < week ? five : week;
+  const five = shiftDay(e.date, -35), week = shiftDay(from, 7), due = fitSpkDue(five >= shiftDay(from, 3) && five < week ? five : week, e.date);
   return due < e.date ? due : '';
 }
 // Draft slides: 2 weeks before, but never sooner than the bio and headshot.
-const spkSlidesDue = (date, due) => { const two = shiftDay(date, -14); return !due ? '' : two < due ? due : two; };
+const spkSlidesDue = (date, due) => { const two = fitSpkDue(shiftDay(date, -14), date); return !due ? '' : two < due ? due : two; };
 const anA = n => /^(8\d?|11|18)$/.test(n) ? 'An' : 'A';   // "An 8-minute talk"
 const niceDay = d => parseDay(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 // The subject and text of one guest email. o: { phone, a, b (arrive a to b minutes early), guide, talk, n (speakers), got (what they've sent) }.
@@ -6452,6 +6452,31 @@ function readTplDraft(){
   });
 }
 function shiftDay(dateIso, n){ const d = parseDay(dateIso); d.setDate(d.getDate() + n); return iso(d); }
+// Due dates land on a weekday that isn't a university holiday. Holidays on a fixed date move to the Friday or Monday
+// beside them when they fall on a weekend.
+const HOLIDAY_YEARS = {};
+function holidaysOf(y){
+  if (HOLIDAY_YEARS[y]) return HOLIDAY_YEARS[y];
+  const nth = (mo, dow, n) => { const d = new Date(y, mo, 1); d.setDate(1 + (dow - d.getDay() + 7) % 7 + (n - 1) * 7); return d; };
+  const last = (mo, dow) => { const d = new Date(y, mo + 1, 0); d.setDate(d.getDate() - (d.getDay() - dow + 7) % 7); return d; };
+  const fixed = (mo, day) => { const d = new Date(y, mo, day), w = d.getDay(); if (w === 6) d.setDate(day - 1); if (w === 0) d.setDate(day + 1); return d; };
+  const thanks = nth(10, 4, 4), after = new Date(thanks); after.setDate(after.getDate() + 1);
+  // New Year's, MLK, Presidents, Memorial, Juneteenth, Independence, Pioneer, Labor, Thanksgiving and the Friday after, Christmas Eve, Christmas
+  return HOLIDAY_YEARS[y] = new Set([fixed(0, 1), nth(0, 1, 3), nth(1, 1, 3), last(4, 1), fixed(5, 19), fixed(6, 4), fixed(6, 24), nth(8, 1, 1), thanks, after, fixed(11, 24), fixed(11, 25), new Date(y, 0, 1), new Date(y, 11, 24), new Date(y, 11, 25)].map(iso));
+}
+function isWorkDay(day){ const d = parseDay(day), w = d.getDay(), y = d.getFullYear(); return w !== 0 && w !== 6 && !holidaysOf(y).has(day) && !holidaysOf(y + 1).has(day); }
+// The nearest working day on or after a date (dir 1) or on or before it (dir -1).
+function workDay(day, dir = 1){ let d = day; for (let i = 0; i < 14 && !isWorkDay(d); i++) d = shiftDay(d, dir); return d; }
+// A checklist due date: before the event it moves to the working day before (or the next one, when that's already past),
+// after the event to the next working day. The event's own day stays put.
+function fitDue(due, evDate){
+  if (!due || due === evDate || isWorkDay(due)) return due;
+  if (evDate && due > evDate) return workDay(due, 1);
+  const back = workDay(due, -1); if (back >= todayIso()) return back;
+  const fwd = workDay(due, 1); return !evDate || fwd < evDate ? fwd : due;
+}
+// A speaker's due date: the next working day, or the one before when that would reach the event.
+function fitSpkDue(due, evDate){ if (!due) return due; const fwd = workDay(due, 1); return fwd < evDate ? fwd : workDay(due, -1); }
 function planBody(){
   if (ui.tplDraft && can('admin')) return templateEditor();
   const editBtn = can('admin') ? `<div><button class="btn ghost small" data-act="tpl-open">Edit standard checklists</button></div>` : '';
@@ -6489,7 +6514,7 @@ function planBody(){
       <form class="row" id="f-plan-task" data-ev="${e.id}" style="gap:8px;align-items:end">
         <label style="flex:2;min-width:min(16rem,100%)">Add an item<input id="pt-title" placeholder="e.g. Print name tags"></label>
         <label style="flex:1;min-width:min(10rem,100%)">Owner<select id="pt-who">${staff.map(s => `<option value="${esc(s)}" ${s === session ? 'selected' : ''}>${esc(userName(s))}</option>`).join('')}</select></label>
-        <label style="flex:1;min-width:min(9rem,100%)">Due<input id="pt-due" type="date" value="${esc(isPast(e) ? todayIso() : shiftDay(e.date, -3) < todayIso() ? todayIso() : shiftDay(e.date, -3))}"></label>
+        <label style="flex:1;min-width:min(9rem,100%)">Due<input id="pt-due" type="date" value="${esc(fitDue(isPast(e) ? todayIso() : shiftDay(e.date, -3) < todayIso() ? todayIso() : shiftDay(e.date, -3), e.date))}"></label>
         <button class="btn small" type="submit">Add</button>
       </form>
     </section>
@@ -8132,7 +8157,7 @@ function guideNewModal(type){
 // When an event's date moves, its unfinished checklist tasks move with it. Sooner: always. Later: the officer is asked.
 async function shiftPlan(evId, delta){
   const today = todayIso(), list = db.tasks.filter(t => t.eventId === evId && !t.done), ev = evById(evId); if (!list.length) return;
-  await act(async () => { for (const t of list){ let due = shiftDay(t.due, delta); if (due < today) due = today; must(await sb.from('tasks').update({ due, reminded_at: null }).eq('id', t.id)); }
+  await act(async () => { for (const t of list){ let due = shiftDay(t.due, delta); if (due < today) due = today; due = fitDue(due, ev ? ev.date : ''); must(await sb.from('tasks').update({ due, reminded_at: null }).eq('id', t.id)); }
     await logChange(`Moved ${list.length} checklist task${list.length === 1 ? '' : 's'} for “${ev ? ev.title : 'an event'}” to match its new date`); },
     `${list.length} checklist task${list.length === 1 ? '' : 's'} moved to match the new date`);
 }
@@ -11552,7 +11577,7 @@ document.addEventListener('click', async ev => {
       toast(reset ? 'Back to the default checklist' : catName(d.cat) + ' checklist saved'); break; }
     case 'plan-template': {
       const e = evById(id), owner = (t.dataset.guide && (document.getElementById('guide-runner') || {}).value) || session;
-      const rows = (t.dataset.guide || (e.virtual && hasSpkPage(e)) ? stepTasks(stepsFor(e)) : planTemplate(e.cat)).map(([title, n]) => { let due = shiftDay(e.date, n); if (n < 0 && due < todayIso()) due = todayIso();
+      const rows = (t.dataset.guide || (e.virtual && hasSpkPage(e)) ? stepTasks(stepsFor(e)) : planTemplate(e.cat)).map(([title, n]) => { let due = shiftDay(e.date, n); if (n < 0 && due < todayIso()) due = todayIso(); due = fitDue(due, e.date);
         return { title, event_id: id, owner, due, done: false }; });
       await act(async () => { must(await sb.from('tasks').insert(rows)); if (t.dataset.guide){ const gd = { ...guideOf(id), lead: owner, ...(owner === session ? { lead_told: owner } : {}) }; (db.guides || (db.guides = {}))[id] = gd; must(await sb.from('event_guides').upsert(guideRow(id, gd))); } await logChange('Added the planning checklist for “' + e.title + '”' + (owner === session ? '' : ', run by ' + userName(owner))); },
         t.dataset.guide ? `Checklist created. ${owner === session ? 'You' : userName(owner)} will get a reminder the day before each step is due.` : 'Checklist added. Assign owners below.');
@@ -11947,7 +11972,7 @@ document.addEventListener('click', async ev => {
       break; }
     case 'guide-swap': { const ev = evById(id), s = ev && guideSwap(ev); if (!s) break;
       await act(async () => {
-        if (s.add.length) must(await sb.from('tasks').insert(s.add.map(([title, n]) => { let due = shiftDay(ev.date, n); if (n < 0 && due < todayIso()) due = todayIso(); return { title, event_id: id, owner: s.drop[0].who, due, done: false }; })));
+        if (s.add.length) must(await sb.from('tasks').insert(s.add.map(([title, n]) => { let due = shiftDay(ev.date, n); if (n < 0 && due < todayIso()) due = todayIso(); due = fitDue(due, ev.date); return { title, event_id: id, owner: s.drop[0].who, due, done: false }; })));
         if (s.drop.length) must(await sb.from('tasks').delete().in('id', s.drop.map(x => x.id)));
         await logChange(`Updated the checklist and roles of “${ev.title}” for ${ev.virtual ? 'a virtual' : 'an in-person'} event`); }, 'Updated');
       if (s.gone.length || s.redo.size){ const keep = rolesOf(id).filter(r => !s.gone.some(x => x.name === r.name)).map(r => s.redo.has(r.name) ? { ...r, duties: s.redo.get(r.name) } : r), order = ROLE_PHASES.map(p => p[0]);
@@ -11987,7 +12012,7 @@ document.addEventListener('click', async ev => {
       let evId = null; closeModal();
       const made = await act(async () => {
         evId = must(await sb.from('events').insert({ title, cat: type, date, start_time: start.slice(0, 5), end_time: end, loc: ws && wsData.kind === 'lab' ? 'KB 129 (Fintech Center/Bloomberg Lab)' : virt ? 'Virtual' : 'To be decided', ...(virt ? { is_virtual: true } : {}), cap: cap0, descr: '', draft: true }).select('id').single()).id;
-        must(await sb.from('tasks').insert((ws ? stepTasks(wsSteps(wsData.kind, wsData.outside)) : stepTasks(stepsIn(panel, virt))).map(([tt, n]) => { let due = shiftDay(date, n); if (n < 0 && due < todayIso()) due = todayIso(); return { title: tt, event_id: evId, owner: lead, due, done: false }; })));
+        must(await sb.from('tasks').insert((ws ? stepTasks(wsSteps(wsData.kind, wsData.outside)) : stepTasks(stepsIn(panel, virt))).map(([tt, n]) => { let due = shiftDay(date, n); if (n < 0 && due < todayIso()) due = todayIso(); due = fitDue(due, date); return { title: tt, event_id: evId, owner: lead, due, done: false }; })));
         must(await sb.from('event_guides').upsert(guideRow(evId, { lead, ...(lead === session ? { lead_told: lead } : {}), ...(panel ? { target } : {}), ...(ws ? wsData : {}) })));
         if (join) await saveJoinLink(evId, join);
         await logChange('Started planning “' + title + '”' + (lead === session ? '' : ', run by ' + userName(lead)));
