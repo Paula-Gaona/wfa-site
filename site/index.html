@@ -6461,8 +6461,8 @@ function holidaysOf(y){
   const last = (mo, dow) => { const d = new Date(y, mo + 1, 0); d.setDate(d.getDate() - (d.getDay() - dow + 7) % 7); return d; };
   const fixed = (mo, day) => { const d = new Date(y, mo, day), w = d.getDay(); if (w === 6) d.setDate(day - 1); if (w === 0) d.setDate(day + 1); return d; };
   const thanks = nth(10, 4, 4), after = new Date(thanks); after.setDate(after.getDate() + 1);
-  // New Year's, MLK, Presidents, Memorial, Juneteenth, Independence, Pioneer, Labor, Thanksgiving and the Friday after, Christmas Eve, Christmas
-  return HOLIDAY_YEARS[y] = new Set([fixed(0, 1), nth(0, 1, 3), nth(1, 1, 3), last(4, 1), fixed(5, 19), fixed(6, 4), fixed(6, 24), nth(8, 1, 1), thanks, after, fixed(11, 24), fixed(11, 25), new Date(y, 0, 1), new Date(y, 11, 24), new Date(y, 11, 25)].map(iso));
+  // New Year's, MLK, Presidents, Memorial, Juneteenth, Independence, Pioneer, Labor, Thanksgiving and the Friday after, Christmas Eve, Christmas, New Year's Eve
+  return HOLIDAY_YEARS[y] = new Set([fixed(0, 1), nth(0, 1, 3), nth(1, 1, 3), last(4, 1), fixed(5, 19), fixed(6, 4), fixed(6, 24), nth(8, 1, 1), thanks, after, fixed(11, 24), fixed(11, 25), new Date(y, 0, 1), new Date(y, 11, 24), new Date(y, 11, 25), new Date(y, 11, 31)].map(iso));
 }
 function isWorkDay(day){ const d = parseDay(day), w = d.getDay(), y = d.getFullYear(); return w !== 0 && w !== 6 && !holidaysOf(y).has(day) && !holidaysOf(y + 1).has(day); }
 // The nearest working day on or after a date (dir 1) or on or before it (dir -1).
