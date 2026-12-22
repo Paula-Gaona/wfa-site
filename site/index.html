@@ -1680,9 +1680,22 @@ function vmDraft(l, key){
   // Early and later classes together: the early template names the early ones, and the later ones get their own mention.
   const mixed = key === 'early' && c.early.length && c.later.length, clsText = and(mixed ? c.early : key === 'later' && c.later.length ? c.later : c.all);
   const title = (db.profiles[session] || {}).title || '';
-  const fill = t => t.replace(/\[Professor\]/g, last).replace(/\[Name\]/g, userName(session)).replace(/\[Class\]/g, clsText).replace(/\n?\[Title\]/g, title ? '\n' + title : '');
+  // "an officer for" becomes the officer's own title when they have one.
+  const named = title && !/^officer$/i.test(title);
+  const fill = t => t.replace(/\[Name\], an officer (for|of|with)\b/g, (m, w) => named ? `[Name], ${title} ${w}` : m).replace(/\[Professor\]/g, last).replace(/\[Name\]/g, userName(session)).replace(/\[Class\]/g, clsText).replace(/\n?\[Title\]/g, title ? '\n' + title : '');
   let paras = body.split(/\n{2,}/);
-  if (mixed){ const k = paras.findIndex(p => p.includes('[Class]')); if (k >= 0) paras[k] += ` We\u2019d also love to visit ${and(c.later)}, since those students are getting close to internship and full-time recruiting.`; }
+  // Finance classes get their own reason: FIN 3100 is the intro course, the other FIN courses are finance majors.
+  const isIntro = x => /\bFIN\s*3100\b/.test(x), isFin = x => /\bFIN\s*\d{4}/.test(x) && !isIntro(x);
+  const finKind = c.later.length && c.later.every(isIntro) ? 'intro' : c.later.length && c.later.every(isFin) ? 'fin' : '';
+  if (mixed){ const k = paras.findIndex(p => p.includes('[Class]'));
+    const why = finKind === 'intro' ? 'since it\u2019s many students\u2019 first exposure to finance and a great time to show them where it can lead'
+      : finKind === 'fin' ? 'since finance students are exactly who our events and job postings are built for' : 'since those students are getting close to internship and full-time recruiting';
+    if (k >= 0) paras[k] += ` We\u2019d also love to visit ${and(c.later)}, ${why}.`; }
+  // The later template, when leadership hasn't reworded it: the paragraph about the class changes for finance classes.
+  if (key === 'later' && body === VM_TEMPLATES.later[2]){ const k = paras.findIndex(p => p.includes('[Class]'));
+    if (k >= 0 && finKind === 'intro') paras[k] = '[Class] is many students\u2019 first real exposure to finance, which makes it the ideal time to show them what a career in the field looks like. We\u2019d like them to know about the speakers, firm visits, and job postings available through WFA while they\u2019re still deciding on a direction.';
+    else if (k >= 0 && finKind === 'fin') paras[k] = `Since [Class] ${c.later.length > 1 ? 'are finance courses' : 'is a finance course'}, your students are exactly who WFA is built for. We\u2019d like to make sure they know about the speakers, firm visits, and job postings available to them before recruiting starts.`;
+    else if (k >= 0 && c.later.some(isIntro)) paras[k] += ' FIN 3100 in particular is many students\u2019 first exposure to finance, so it\u2019s a great time to show them where it can lead.'; }
   // In person and online sections: ask for a Canvas announcement for the online ones, right after the visit request.
   if (key !== 'online' && !l.online && /^Online:/i.test(l.sections || '')){ const k = paras.findIndex(p => p.includes('?'));
     paras.splice(k >= 0 ? k + 1 : Math.max(1, paras.length - 2), 0, 'For your online sections, would you also be willing to post a short Canvas announcement? We can send the text and a flyer, ready to post.'); }
