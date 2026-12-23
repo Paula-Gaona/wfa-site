@@ -2563,6 +2563,12 @@ const JOB_STATES = { AL:'Alabama', AK:'Alaska', AZ:'Arizona', AR:'Arkansas', CA:
 const jobStateOf = x => { const t = String(x).trim().toLowerCase(); return Object.keys(JOB_STATES).find(k => k.toLowerCase() === t || JOB_STATES[k].toLowerCase() === t) || ''; };
 // Openings only master's, MBA, or PhD students can apply to (144-masters-only-jobs.sql). Freshmen through seniors don't get
 // them unless they ask; grad students, and anyone who hasn't said their year, do.
+// The employer's industry (149-job-industry.sql), so someone after corporate finance can pick retail over construction.
+// One per listing. The names have no commas: the upload template lists them in a drop-down.
+const JOB_INDUSTRIES = { finance: 'Financial services', tech: 'Technology', health: 'Healthcare', consumer: 'Retail and consumer', leisure: 'Entertainment and hospitality', property: 'Real estate and construction', energy: 'Energy and utilities', industrial: 'Manufacturing', aero: 'Aerospace and defense', transport: 'Transportation', public: 'Government and nonprofit', services: 'Professional services', other: 'Other' };
+const jobIndustryOf = x => { const t = String(x || '').trim().toLowerCase(); return Object.keys(JOB_INDUSTRIES).find(k => k === t || JOB_INDUSTRIES[k].toLowerCase() === t) || ''; };
+// The industry already on the site for a company, so a new listing from the same employer doesn't need it typed again.
+const jobIndustryFor = company => { const c = String(company || '').trim().toLowerCase(); return c ? ((db.jobs || []).find(j => j.industry && j.company.trim().toLowerCase() === c) || {}).industry || '' : ''; };
 const JOB_MASTERS = 'Master’s or higher', UNDERGRAD_YEARS = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
 const jobTooSenior = (j, year) => !!j.masters_only && UNDERGRAD_YEARS.includes(year);
 // Uploaded rows that plainly say so are marked for the officer, who can change it before adding them.
@@ -2582,8 +2588,8 @@ function jobSems(){
 // A pasted link: adds https:// when it's left off. Blank if it isn't a link.
 function jobUrl(x){ const u = /^https?:\/\//i.test(x) ? x : /^[\w-]+(\.[\w-]+)+([\/?#]\S*)?$/.test(x) ? 'https://' + x : ''; return /^https?:\/\/\S+\.\S+/i.test(u) ? u : ''; }
 function jobFilters(){
-  const f = ui.jobF || (ui.jobF = { career: [], sem: [], type: [], loc: [], q: '' });
-  if (location.hash !== ui._jobHash){ ui._jobHash = location.hash; f.career = (location.hash.split('/')[1] || '').split(',').filter(Boolean); f.sem = []; f.type = []; f.loc = []; f.q = ''; }
+  const f = ui.jobF || (ui.jobF = { career: [], sem: [], type: [], loc: [], ind: [], q: '' });
+  if (location.hash !== ui._jobHash){ ui._jobHash = location.hash; f.career = (location.hash.split('/')[1] || '').split(',').filter(Boolean); f.sem = []; f.type = []; f.loc = []; f.ind = []; f.q = ''; }
   if ((db.careers || []).length) f.career = f.career.filter(jobCareerName);
   return f;
 }
@@ -2604,7 +2610,7 @@ function jobRow(j){
     <div class="job-body">
       ${j.descr ? `<p style="margin:0;white-space:pre-wrap">${esc(j.descr)}</p>` : ''}
       ${j.remote || (j.states || []).length || j.opens_on || j.closes_on ? `<dl class="facts">${j.remote || (j.states || []).length ? `<dt>Location</dt><dd>${esc([...(j.remote ? ['Remote'] : []), ...(j.states || []).map(x => JOB_STATES[x] || x)].join(', '))}</dd>` : ''}${j.opens_on ? `<dt>Opens</dt><dd>${jobDay(j.opens_on)}</dd>` : ''}${j.closes_on ? `<dt>Deadline</dt><dd>${jobDay(j.closes_on)}</dd>` : ''}</dl>` : ''}
-      ${careers.length || (j.semesters || []).length ? `<div class="job-tags">${careers.map(c => `<span class="tag">${esc(c)}</span>`).join('')}${(j.semesters || []).map(x => `<span class="tag members">${esc(x)}</span>`).join('')}</div>` : ''}
+      ${careers.length || (j.semesters || []).length || JOB_INDUSTRIES[j.industry] ? `<div class="job-tags">${JOB_INDUSTRIES[j.industry] ? `<span class="tag ok">${JOB_INDUSTRIES[j.industry]}</span>` : ''}${careers.map(c => `<span class="tag">${esc(c)}</span>`).join('')}${(j.semesters || []).map(x => `<span class="tag members">${esc(x)}</span>`).join('')}</div>` : ''}
       ${j.officer_notes ? `<div class="job-note"><strong>Officer notes</strong><br>${esc(j.officer_notes)}</div>` : ''}
       <div class="row" style="gap:6px"><a class="btn small" href="${esc(j.url)}" target="_blank" rel="noopener">${emp ? 'View careers page' : 'View job posting'} ↗</a>
         ${emp ? '' : session ? `<button class="btn ghost small" data-act="job-save" data-id="${j.id}" aria-pressed="${jobSaved(j.id)}">${jobSaved(j.id) ? '★ Saved (remove)' : '☆ Save'}</button>` : '<a class="btn ghost small" href="#login">Sign in to save</a>'}
@@ -2619,7 +2625,8 @@ function jobForm(){
     <div class="grid2"><label>Company<input id="jb-company" maxlength="120" value="${esc(d.company)}"></label>
       ${emp ? '' : `<label>Job title<input id="jb-title" maxlength="200" value="${esc(d.title)}"></label>
       <label>Type<select id="jb-kind"><option value="internship" ${d.kind === 'internship' ? 'selected' : ''}>Internship</option><option value="full_time" ${d.kind === 'full_time' ? 'selected' : ''}>Full-time</option></select></label>`}
-      <label>${emp ? 'Link to their careers page' : 'Link to the job posting'}<input id="jb-url" type="url" placeholder="https://…" value="${esc(d.url)}"></label></div>
+      <label>${emp ? 'Link to their careers page' : 'Link to the job posting'}<input id="jb-url" type="url" placeholder="https://…" value="${esc(d.url)}"></label>
+      ${emp ? '' : `<label>Industry <span class="hint">What the employer does. Left on “Same as their other listings”, it copies the company’s other listings.</span><select id="jb-industry"><option value="">${d.id ? 'Not set' : 'Same as their other listings'}</option>${Object.entries(JOB_INDUSTRIES).map(([k, l]) => `<option value="${k}" ${d.industry === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}</div>
     ${emp ? '' : `<label class="check"><input type="checkbox" id="jb-masters" ${d.masters_only ? 'checked' : ''}> ${JOB_MASTERS} <span class="hint">Check this if only master’s, MBA, or PhD students can apply. Undergrads won’t see it unless they ask to.</span></label>`}
     <label>Description <span class="hint">Optional</span><textarea id="jb-descr" rows="4" maxlength="5000">${esc(d.descr)}</textarea></label>
     ${emp ? '' : `<div class="grid2"><label>Opens <span class="hint">Optional</span><input id="jb-opens" type="date" value="${esc(d.opens_on || '')}"></label>
@@ -2638,13 +2645,14 @@ function jobImportTable(){
   const im = ui.jobImport; if (!im) return '';
   const good = im.rows.filter(r => !r.problems.length).length;
   return `<div class="stack" style="gap:10px"><strong>${esc(im.name)}: ${good} of ${im.rows.length} ready to add</strong>
-    <div class="table-wrap"><table><thead><tr><th>Type</th><th>Company</th><th>Job title</th><th>${JOB_MASTERS}</th><th>Career paths</th><th>Semesters</th><th>Location</th><th>Deadline</th><th>Status</th></tr></thead><tbody>
-      ${im.rows.map((r, i) => `<tr><td>${esc(JOB_KINDS[r.row.kind] || '')}</td><td>${esc(r.row.company)}</td><td>${esc(r.row.title)}</td><td style="text-align:center">${r.row.kind === 'employer' ? '' : `<input type="checkbox" data-im-masters="${i}" aria-label="${esc(r.row.title)}: ${JOB_MASTERS}" ${r.row.masters_only ? 'checked' : ''}>`}</td><td>${esc(r.row.careers.map(jobCareerName).join(', '))}</td><td>${esc(r.row.semesters.join(', '))}</td><td>${esc([...(r.row.remote ? ['Remote'] : []), ...r.row.states].join(', '))}</td><td>${r.row.closes_on ? jobDay(r.row.closes_on) : ''}</td>
+    <div class="table-wrap"><table><thead><tr><th>Type</th><th>Company</th><th>Job title</th><th>${JOB_MASTERS}</th><th>Industry</th><th>Career paths</th><th>Semesters</th><th>Location</th><th>Deadline</th><th>Status</th></tr></thead><tbody>
+      ${im.rows.map((r, i) => `<tr><td>${esc(JOB_KINDS[r.row.kind] || '')}</td><td>${esc(r.row.company)}</td><td>${esc(r.row.title)}</td><td style="text-align:center">${r.row.kind === 'employer' ? '' : `<input type="checkbox" data-im-masters="${i}" aria-label="${esc(r.row.title)}: ${JOB_MASTERS}" ${r.row.masters_only ? 'checked' : ''}>`}</td><td>${r.row.kind === 'employer' ? '' : `<select data-im-industry="${i}" aria-label="${esc(r.row.title)}: industry"><option value="">Not set</option>${Object.entries(JOB_INDUSTRIES).map(([k, l]) => `<option value="${k}" ${r.row.industry === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`}</td><td>${esc(r.row.careers.map(jobCareerName).join(', '))}</td><td>${esc(r.row.semesters.join(', '))}</td><td>${esc([...(r.row.remote ? ['Remote'] : []), ...r.row.states].join(', '))}</td><td>${r.row.closes_on ? jobDay(r.row.closes_on) : ''}</td>
         <td>${r.problems.length ? `<span class="err">${esc(r.problems.join(' '))}</span>` : 'Ready'}</td></tr>`).join('')}
     </tbody></table></div>
-    <span class="hint">“${JOB_MASTERS}” is checked for rows that say so. Change any that are wrong before you add them.</span>
+    <span class="hint">“${JOB_MASTERS}” is checked for rows that say so, and a blank industry is copied from the company’s other listings. Change any that are wrong before you add them.</span>
     <div class="row" style="gap:8px"><button class="btn small" data-act="job-import-add" ${good ? '' : 'disabled'}>Add ${good} ${good === 1 ? 'listing' : 'listings'}</button><button class="btn ghost small" data-act="job-import-cancel">Cancel</button></div></div>`;
 }
+document.addEventListener('change', e => { const i = (e.target.dataset || {}).imIndustry; if (i != null && ui.jobImport && ui.jobImport.rows[i]) ui.jobImport.rows[i].row.industry = e.target.value; });
 document.addEventListener('change', e => { const i = (e.target.dataset || {}).imMasters; if (i != null && ui.jobImport && ui.jobImport.rows[i]) ui.jobImport.rows[i].row.masters_only = e.target.checked; });
 // Removing listings from a file: each row names a listing by its link, or by company and job title. Nothing is removed
 // until the officer has seen the list and clicked twice.
@@ -2679,7 +2687,7 @@ function jobRemoveTable(){
       ${rm.sure ? '<span class="hint">This can’t be undone.</span>' : ''}</div></div>`;
 }
 // All the text a listing can be found by.
-const jobFindText = j => [j.title, j.company, j.descr, j.officer_notes, JOB_KINDS[j.kind], j.masters_only ? JOB_MASTERS : '', j.remote ? 'Remote' : '', ...(j.careers || []).map(jobCareerName), ...(j.semesters || []), ...(j.states || []).flatMap(x => [x, JOB_STATES[x]])].filter(Boolean).join(' ').toLowerCase();
+const jobFindText = j => [j.title, j.company, j.descr, j.officer_notes, JOB_KINDS[j.kind], j.masters_only ? JOB_MASTERS : '', j.remote ? 'Remote' : '', JOB_INDUSTRIES[j.industry], ...(j.careers || []).map(jobCareerName), ...(j.semesters || []), ...(j.states || []).flatMap(x => [x, JOB_STATES[x]])].filter(Boolean).join(' ').toLowerCase();
 // Past this many year-round employers the list shortens to the first few (fewer on phones) with a button to show them all.
 const JOB_EMP_MAX = 6;
 // Off: the page lists actual openings only, now that they're kept up to date. The employer rows stay in the database, and this turns the section back on.
@@ -2709,11 +2717,11 @@ function jobLists(){
   const f = jobFilters(), all = db.jobs || [], off = can('officer'), today = todayIso();
   const isPast = j => !!j.closes_on && j.closes_on < today, inUtah = j => (j.states || []).includes('UT');
   const words = (f.q || '').toLowerCase().split(/\s+/).filter(Boolean), inSearch = j => { const t = jobFindText(j); return words.every(w => t.includes(w)); };
-  const inCareer = j => !f.career.length || (j.careers || []).some(c => f.career.includes(c)), filtered = f.career.length || f.sem.length || f.type.length || f.loc.length || words.length;
+  const inCareer = j => !f.career.length || (j.careers || []).some(c => f.career.includes(c)), filtered = f.career.length || f.sem.length || f.type.length || f.loc.length || f.ind.length || words.length;
   const inPlace = j => !f.loc.length || (j.remote && f.loc.includes('remote')) || (j.states || []).some(x => f.loc.includes(x));
   const nSaved = all.filter(j => j.kind !== 'employer' && jobSaved(j.id)).length, onlySaved = !!ui.jobSavedOnly && !!session;
   // The saved list keeps openings that are past their deadline (marked), so a saved one never just disappears.
-  const jobs = all.filter(j => j.kind !== 'employer' && (onlySaved ? jobSaved(j.id) : off || !isPast(j)) && inCareer(j) && (!f.sem.length || (j.semesters || []).some(x => f.sem.includes(x))) && (!f.type.length || f.type.includes(j.kind)) && inPlace(j) && inSearch(j))
+  const jobs = all.filter(j => j.kind !== 'employer' && (onlySaved ? jobSaved(j.id) : off || !isPast(j)) && inCareer(j) && (!f.sem.length || (j.semesters || []).some(x => f.sem.includes(x))) && (!f.type.length || f.type.includes(j.kind)) && inPlace(j) && (!f.ind.length || f.ind.includes(j.industry)) && inSearch(j))
     .sort((a, b) => isPast(a) - isPast(b) || inUtah(b) - inUtah(a) || b.created_at.localeCompare(a.created_at) || a.company.localeCompare(b.company));
   // Undergrads don't see master's-only openings unless they ask. Saved ones always stay.
   const myYear = session ? (me() || {}).year : '', tooSenior = onlySaved ? [] : jobs.filter(j => jobTooSenior(j, myYear));
@@ -2747,6 +2755,7 @@ function viewJobs(){
   const f = jobFilters(), all = db.jobs || [], off = can('officer');
   // Only places that have a listing, so the list stays short.
   const usedStates = [...new Set([...all.flatMap(j => j.kind === 'employer' ? [] : j.states || []), ...f.loc.filter(x => x !== 'remote')])].sort((a, b) => (JOB_STATES[a] || a).localeCompare(JOB_STATES[b] || b));
+  const usedInds = Object.keys(JOB_INDUSTRIES).filter(k => f.ind.includes(k) || all.some(j => j.kind !== 'employer' && j.industry === k));
   return `<div class="view">
     <section class="page-head"><div class="eyebrow">Careers</div><h1 class="page">Jobs and internships</h1>
       <p class="muted">Finance openings for UVU students, picked out by our officers. Select a listing for the details and the link to apply. Freshman or sophomore? See <a href="#programs">Early programs</a>.</p></section>
@@ -2760,12 +2769,13 @@ function viewJobs(){
         <label class="btn ghost small" style="flex-direction:row;cursor:pointer">Upload a removal file<input id="job-rm-file" type="file" accept=".xlsx,.csv,text/csv" hidden></label></div>
       <span class="hint">A removal file lists openings to take down: a Link column, or Company and Job title. The same layout as the template works. You see what matched before anything is removed.</span>
       ${jobImportTable()}${jobRemoveTable()}</section>${ui.jobDraft ? jobForm() : ''}` : ''}
-    <input id="job-q" type="search" aria-label="Search jobs and employers" placeholder="Search jobs, companies, career paths, locations" value="${esc(f.q || '')}">
+    <input id="job-q" type="search" aria-label="Search jobs and employers" placeholder="Search jobs, companies, career paths, industries, locations" value="${esc(f.q || '')}">
     <div class="job-filters">
       ${jobDrop('career', 'Career paths', 'All career paths', 'career paths', (db.careers || []).map(c => [c.id, c.title]), f.career)}
       ${jobDrop('sem', 'Semesters', 'All semesters', 'semesters', jobSems().map(x => [x, x]), f.sem)}
       ${jobDrop('type', 'Type', 'Internships and full-time', 'types', [['internship', 'Internships'], ['full_time', 'Full-time']], f.type)}
       ${jobDrop('loc', 'Location', 'All locations', 'locations', [['remote', 'Remote'], ...usedStates.map(x => [x, JOB_STATES[x] || x])], f.loc)}
+      ${usedInds.length ? jobDrop('ind', 'Industry', 'All industries', 'industries', usedInds.map(k => [k, JOB_INDUSTRIES[k]]), f.ind) : ''}
     </div>
     ${jobPrefsBox()}
     <div id="job-lists" class="stack" style="gap:24px">${jobLists()}</div>
@@ -2802,7 +2812,7 @@ async function jobAddCheckboxes(buf){
   zip.file('xl/_rels/workbook.xml.rels', rels.replace('</Relationships>', '<Relationship Id="rIdWfaBoxes" Type="http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag" Target="featurePropertyBag/featurePropertyBag.xml"/></Relationships>'));
   return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
-const JOB_COLUMNS = [['Type', 18], ['Company', 24], ['Job title', 32], ['Description', 50], ['Link', 40], ['Opens', 12], ['Deadline', 12], ['Officer notes', 40]];
+const JOB_COLUMNS = [['Type', 18], ['Company', 24], ['Job title', 32], ['Description', 50], ['Link', 40], ['Opens', 12], ['Deadline', 12], ['Officer notes', 40], ['Industry', 26]];
 async function downloadJobTemplate(){
   try {
     const ExcelJS = await loadExcelJS(), wb = new ExcelJS.Workbook();
@@ -2827,6 +2837,7 @@ async function downloadJobTemplate(){
     ws.getRow(2).height = 48;
     for (let r = 3; r <= 500; r++){
       ws.getCell(r, 1).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + Object.values(JOB_KINDS).join(',') + '"'], showErrorMessage: true, errorStyle: 'stop', errorTitle: 'Pick from the list', error: 'Choose a type from the drop-down list.' };
+      ws.getCell(r, 9).dataValidation = { type: 'list', allowBlank: true, formulae: ['"' + Object.values(JOB_INDUSTRIES).join(',') + '"'], showErrorMessage: true, errorStyle: 'stop', errorTitle: 'Pick from the list', error: 'Choose an industry from the drop-down list.' };
       ws.getCell(r, 6).numFmt = ws.getCell(r, 7).numFmt = 'm/d/yyyy';
       for (let c = base + 1; c <= heads.length; c++){
         const cell = ws.getCell(r, c);
@@ -2839,7 +2850,7 @@ async function downloadJobTemplate(){
     how.columns = [{ width: 24 }, { width: 90 }];
     [['Column', 'What to enter'], ['Type', 'Internship or Full-time.'], ['Company', 'Required.'], ['Job title', 'Required.'], ['Description', 'Optional.'],
       ['Link', 'Required. The job posting, or the careers page for an Employer website row.'], ['Opens, Deadline', 'Optional dates, like 1/15/2027. Jobs are hidden from members after the deadline. Ignored for an Employer website row.'],
-      ['Officer notes', 'Optional. Shown on the listing.'], [JOB_MASTERS, 'Check this if only master’s, MBA, or PhD students can apply. Undergrads won’t see it unless they ask to. Leave it unchecked if undergrads can apply too.'], ['Career paths', 'Optional. Check the box for every career path that applies. If you see TRUE and FALSE instead of boxes, your version of Excel doesn’t have checkboxes: type TRUE for each one that applies.'],
+      ['Officer notes', 'Optional. Shown on the listing.'], ['Industry', 'Optional. What the employer does: pick from the list. Left blank, the site copies it from the company’s other listings.'], [JOB_MASTERS, 'Check this if only master’s, MBA, or PhD students can apply. Undergrads won’t see it unless they ask to. Leave it unchecked if undergrads can apply too.'], ['Career paths', 'Optional. Check the box for every career path that applies. If you see TRUE and FALSE instead of boxes, your version of Excel doesn’t have checkboxes: type TRUE for each one that applies.'],
       ['Semesters', 'Optional. Check every semester that applies, the same way. Ignored for an Employer website row.'], ['Location', 'Optional. Check Remote, and every state the job is in. Ignored for an Employer website row.'], ['Another semester', 'To tag a semester that isn’t listed, add a column named like Summer 2028.']
     ].forEach((r, i) => { const row = how.addRow(r); if (!i){ row.font = { bold: true, color: { argb: 'FFFFFFFF' } }; row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF275D38' } }; } });
     how.getColumn(2).alignment = { wrapText: true, vertical: 'top' };
@@ -2900,10 +2911,10 @@ function jobImportFrom(rows, name){
   rows = rows.filter(r => r.some(x => String(x).trim() && !/^false$/i.test(String(x).trim())));   // an unchecked box counts as blank
   const top = rows.findIndex(r => r.some(x => String(x).trim().toLowerCase() === 'company'));   // the template has a row of group names above this
   const head = (rows[top] || []).map(x => String(x).trim().toLowerCase()), col = (...names) => head.findIndex(h => names.includes(h));
-  const at = { kind: col('type'), company: col('company'), title: col('job title', 'title'), descr: col('description'), url: col('link', 'url'), opens: col('opens'), closes: col('deadline'), careers: col('career paths', 'careers'), sems: col('semesters', 'semester'), places: col('states', 'state', 'location'), notes: col('officer notes', 'notes'), masters: head.findIndex(h => /^master.?s (or higher|only)$/.test(h)) };
+  const at = { kind: col('type'), company: col('company'), title: col('job title', 'title'), descr: col('description'), url: col('link', 'url'), opens: col('opens'), closes: col('deadline'), careers: col('career paths', 'careers'), sems: col('semesters', 'semester'), places: col('states', 'state', 'location'), notes: col('officer notes', 'notes'), industry: col('industry'), masters: head.findIndex(h => /^master.?s (or higher|only)$/.test(h)) };
   if (at.kind < 0 || at.company < 0 || at.url < 0) return toast('That file doesn’t match the template. It needs Type, Company, and Link columns.');
   // Every other named column is a career path or semester to check off.
-  const named = new Set(['type', 'company', 'job title', 'title', 'description', 'link', 'url', 'opens', 'deadline', 'career paths', 'careers', 'semesters', 'semester', 'states', 'state', 'location', 'officer notes', 'notes']);
+  const named = new Set(['type', 'company', 'job title', 'title', 'description', 'link', 'url', 'opens', 'deadline', 'career paths', 'careers', 'semesters', 'semester', 'states', 'state', 'location', 'officer notes', 'notes', 'industry']);
   const tickCols = head.map((h, i) => [h, i]).filter(([h, i]) => h && !named.has(h) && i !== at.masters);
   const semOf = x => { const m = x.match(/^(spring|summer|fall)\s*'?(\d{2}|\d{4})$/i); return m ? m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + (m[2].length === 2 ? '20' + m[2] : m[2]) : ''; };
   const careers = db.careers || [], keyOf = r => [r.kind, r.company, r.title].join('|').toLowerCase(), seen = new Set((db.jobs || []).map(keyOf));
@@ -2911,7 +2922,8 @@ function jobImportFrom(rows, name){
     const cell = i => i < 0 ? '' : String(cells[i] == null ? '' : cells[i]).trim(), problems = [], list = i => cell(i).split(/[;,\n]/).map(x => x.trim()).filter(Boolean);
     const t = cell(at.kind).toLowerCase().replace(/[\s_-]+/g, ' ');
     const kind = /^intern(ship)?$/.test(t) ? 'internship' : /^full ?time$/.test(t) ? 'full_time' : /^(employer( website)?|year ?round)$/.test(t) ? 'employer' : '';
-    const emp = kind === 'employer', row = { kind, company: cell(at.company), title: emp ? '' : cell(at.title), descr: cell(at.descr), url: jobUrl(cell(at.url)), opens_on: null, closes_on: null, careers: [], semesters: [], states: [], remote: false, masters_only: false, officer_notes: cell(at.notes) };
+    const emp = kind === 'employer', row = { kind, company: cell(at.company), title: emp ? '' : cell(at.title), descr: cell(at.descr), url: jobUrl(cell(at.url)), opens_on: null, closes_on: null, careers: [], semesters: [], states: [], remote: false, masters_only: false, industry: '', officer_notes: cell(at.notes) };
+    if (!emp){ row.industry = jobIndustryOf(cell(at.industry)) || jobIndustryFor(row.company); if (cell(at.industry) && !jobIndustryOf(cell(at.industry))) problems.push(`“${cell(at.industry)}” isn’t an industry on the site.`); }
     row.masters_only = !emp && ((!!cell(at.masters) && !/^(no|n|false|0|-)$/i.test(cell(at.masters))) || jobSaysMasters(row));
     if (!kind) problems.push('Type should be Internship, Full-time, or Employer website.');
     if (!row.company) problems.push('Add the company.');
@@ -12189,12 +12201,12 @@ document.addEventListener('click', async ev => {
     case 'prog-cancel': ui.progDraft = null; render(); break;
     case 'prog-clear': ui.progF = null; render(); break;
     case 'prog-del': { const p = (db.programs || []).find(x => x.id === id); await act(async () => { must(await sb.from('early_programs').delete().eq('id', id)); await logChange('Deleted the early program “' + (p ? p.program : '') + '”'); }, 'Program deleted'); break; }
-    case 'job-new': ui.jobDraft = { id: '', kind: t.dataset.kind || 'internship', company: '', title: '', descr: '', url: '', opens_on: '', closes_on: '', careers: [...((ui.jobF || {}).career || [])], semesters: [], states: [], remote: false, masters_only: false, officer_notes: '' }; render(); document.getElementById('f-job')?.scrollIntoView({ block: 'center' }); break;
+    case 'job-new': ui.jobDraft = { id: '', kind: t.dataset.kind || 'internship', company: '', title: '', descr: '', url: '', opens_on: '', closes_on: '', careers: [...((ui.jobF || {}).career || [])], semesters: [], states: [], remote: false, masters_only: false, industry: '', officer_notes: '' }; render(); document.getElementById('f-job')?.scrollIntoView({ block: 'center' }); break;
     case 'job-edit': { const j = jobById(id); if (!j) break; ui.jobDraft = { ...j }; render(); document.getElementById('f-job')?.scrollIntoView({ block: 'center' }); break; }
     case 'job-cancel': ui.jobDraft = null; render(); break;
     case 'job-del': { const j = jobById(id); await act(async () => { must(await sb.from('job_postings').delete().eq('id', id)); await logChange('Deleted the listing “' + (j ? j.title || j.company : '') + '”'); }, 'Listing deleted'); break; }
     case 'job-emp-toggle': ui.jobEmpAll = !ui.jobEmpAll; render(); break;
-    case 'job-clear': ui.jobF = { career: [], sem: [], type: [], loc: [], q: '' }; history.replaceState(null, '', '#jobs'); ui._jobHash = location.hash; render(); break;
+    case 'job-clear': ui.jobF = { career: [], sem: [], type: [], loc: [], ind: [], q: '' }; history.replaceState(null, '', '#jobs'); ui._jobHash = location.hash; render(); break;
     case 'job-import-cancel': ui.jobImport = null; render(); break;
     case 'job-remove-cancel': ui.jobRemove = null; render(); break;
     case 'job-remove-go': { const rm = ui.jobRemove; if (!rm) break;
@@ -13853,6 +13865,7 @@ async function handleSubmit(f, v, err){
   if (f.id === 'f-job'){
     const emp = f.dataset.kind === 'employer', url = jobUrl(v('jb-url')), checked = n => [...f.querySelectorAll(`[name="${n}"]:checked`)].map(x => x.value);
     const row = { kind: emp ? 'employer' : v('jb-kind'), company: v('jb-company'), title: emp ? '' : v('jb-title'), descr: v('jb-descr'), url, opens_on: emp ? null : v('jb-opens') || null, closes_on: emp ? null : v('jb-closes') || null, careers: checked('jb-career'), semesters: emp ? [] : checked('jb-sem'), states: emp ? [] : checked('jb-state'), remote: !emp && !!(document.getElementById('jb-remote') || {}).checked, masters_only: !emp && !!(document.getElementById('jb-masters') || {}).checked, officer_notes: v('jb-notes') };
+    row.industry = emp ? '' : v('jb-industry') || (f.dataset.id ? '' : jobIndustryFor(row.company));
     if (!row.company) return err('jb-err', 'Add the company.');
     if (!emp && !row.title) return err('jb-err', 'Add the job title.');
     if (!url) return err('jb-err', 'Enter the full link, starting with https://');
