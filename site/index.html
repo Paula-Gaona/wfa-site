@@ -5347,7 +5347,7 @@ function guestMailDue(e){
   return d <= 4 ? 'final' : d <= 10 ? 'one_week' : d <= 17 ? 'two_weeks' : 'invite';
 }
 const ORD_WORDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'], NUM_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
-const PANEL_PARTS_YOU = { 'Introduction': 'A brief introduction', 'What their field is, in a sentence or two': 'What your field is, in a sentence or two', 'A brief description of the day to day': 'What the day to day looks like', 'Their career path': 'Your career path', 'What mattered most in getting there': 'What mattered most in getting there' };
+const PANEL_PARTS_YOU = { 'Introduction': 'A brief introduction', 'What their field is and where it fits in finance': 'What your field is and where it fits in finance', 'A brief description of the day to day': 'What the day to day looks like', 'Their career path': 'Your career path', 'What mattered most in getting there': 'What mattered most in getting there' };
 // A panelist's version of each guest email. {position}, {missing}, and the questions are filled in per person.
 // What an outside workshop presenter is asked for: a headshot and bio straight away, an outline and files a week ahead.
 const WS_ASKS = [
@@ -8037,8 +8037,8 @@ function clockAt(e, m){ const [h, mm] = String(e.start || '00:00').split(':').ma
 const halves = x => (Math.floor(x) || '') + (x % 1 ? '½' : '');
 // What a panelist covers, sized to the talk: [part, minutes]. Longer talks add "what mattered most".
 function panelParts(t){
-  const a = t <= 4 ? [.5, .5, 1] : t === 5 ? [.5, .5, 1.5] : t === 6 ? [.5, 1, 2] : [.5, 1, t >= 8 ? 2.5 : 2], more = t >= 7 ? 1 : 0, career = Math.max(.5, t - a[0] - a[1] - a[2] - more);
-  return [['Introduction', a[0]], ['What their field is, in a sentence or two', a[1]], ['A brief description of the day to day', a[2]], ['Their career path', career]]
+  const a = t <= 4 ? [.5, 1, 1] : t === 5 ? [.5, 1, 1.5] : t === 6 ? [.5, 1, 2] : [.5, 1, t >= 8 ? 2.5 : 2], more = t >= 7 ? 1 : 0, career = Math.max(.5, t - a[0] - a[1] - a[2] - more);
+  return [['Introduction', a[0]], ['What their field is and where it fits in finance', a[1]], ['A brief description of the day to day', a[2]], ['Their career path', career]]
     .concat(more ? [['What mattered most in getting there', more]] : []);
 }
 const PANEL_HOST_QS = ['Typical pay at entry level and a few years in', 'Hours and lifestyle', 'What students should be doing now'];
