@@ -78,6 +78,30 @@ function businessAdd(start: number, hours: number) {
 }
 const isoDay = (ms: number) => { const p = mtParts(ms); return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`; };
 
+// ---------- Working days ----------
+// Weekdays that aren't a university holiday: the same list the site uses when it sets due dates. Holidays on a fixed
+// date move to the Friday or Monday beside them when they fall on a weekend.
+const HOLIDAYS: Record<number, Set<string>> = {};
+function holidaysOf(y: number) {
+  if (HOLIDAYS[y]) return HOLIDAYS[y];
+  const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10), dow = (ms: number) => new Date(ms).getUTCDay();
+  const nth = (mo: number, d: number, n: number) => { const first = Date.UTC(y, mo, 1); return first + ((d - dow(first) + 7) % 7 + (n - 1) * 7) * DAY; };
+  const last = (mo: number, d: number) => { const end = Date.UTC(y, mo + 1, 0); return end - ((dow(end) - d + 7) % 7) * DAY; };
+  const fixed = (mo: number, day: number) => { const t = Date.UTC(y, mo, day), w = dow(t); return w === 6 ? t - DAY : w === 0 ? t + DAY : t; };
+  const thanks = nth(10, 4, 4);
+  // New Year's, MLK, Presidents, Memorial, Juneteenth, Independence, Pioneer, Labor, Thanksgiving and the Friday after, Christmas Eve, Christmas, New Year's Eve
+  return HOLIDAYS[y] = new Set([fixed(0, 1), nth(0, 1, 3), nth(1, 1, 3), last(4, 1), fixed(5, 19), fixed(6, 4), fixed(6, 24), nth(8, 1, 1), thanks, thanks + DAY, fixed(11, 24), fixed(11, 25),
+    Date.UTC(y, 0, 1), Date.UTC(y, 11, 24), Date.UTC(y, 11, 25), Date.UTC(y, 11, 31)].map(ymd));
+}
+const shiftIso = (day: string, n: number) => new Date(Date.parse(day + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
+function isWorkDay(day: string) {
+  const t = Date.parse(day + 'T00:00:00Z'), w = new Date(t).getUTCDay(), y = new Date(t).getUTCFullYear();
+  return w !== 0 && w !== 6 && !holidaysOf(y).has(day) && !holidaysOf(y + 1).has(day);
+}
+function workDay(day: string, dir = 1) { let d = day; for (let i = 0; i < 14 && !isWorkDay(d); i++) d = shiftIso(d, dir); return d; }
+// When a speaker's draft slides are due: 2 weeks before the event (on a working day), but never before the bio and headshot.
+function slidesDue(evDate: string, due: string) { const two = shiftIso(evDate, -14), fwd = workDay(two, 1), fit = fwd < evDate ? fwd : workDay(two, -1); return fit < due ? due : fit; }
+
 // What a survey reminder says for one person: the points for the questions they'd see, any bonus-point rule they can
 // still make, and when the survey closes. Officers and test accounts aren't ranked, so they get no points (ranked = false).
 type SurveyQ = { points?: number; years?: string[] };
@@ -251,6 +275,29 @@ function fairConfirmEmail(f: FairFirm, ev: FairEvent, intro: string, site: strin
       + (intro ? `<p style="margin:0 0 12px;white-space:pre-wrap">${escHtml(intro)}</p>` : '') + p(escHtml(use)), { label: 'Update Registration', url }, escHtml(note),
       p(escHtml(share)) + p(`If you have a question, reach us through our <a href="${escHtml(contact)}" style="color:#185C33">Contact page</a>.`) + p(escHtml(bye)) + p(escHtml(sign))),
     text: [hello, thanks, facts.map(([k, v]) => `${k}: ${v}`).join('\n'), intro, use, `Update Registration: ${url}`, share, `If you have a question, reach us through our Contact page: ${contact}`, bye, sign, note].filter(Boolean).join('\n\n'),
+  };
+}
+// The reminder a speaker or panelist gets the working day after a due date (148-speaker-nudges.sql). missing = what they
+// still haven't sent (empty for the slides-only note); slides = also ask about slides. The officer running the event is
+// copied, and named in the email, because replies to the sending address go nowhere.
+function speakerNudge(o: { first: string; email: string; title: string; day: string; url: string; missing: string[]; slides: boolean; lead: string; leadFirst: string; leadName: string; contact: string }) {
+  const hello = `Hi ${o.first || 'there'},`, p = (x: string) => `<p style="margin:0 0 12px">${x}</p>`, some = o.missing.length > 0;
+  const main = some ? `A quick reminder that we're still missing a few things for ${o.title} on ${o.day}:`
+    : `If you're planning to use slides for ${o.title} on ${o.day}, we'd love a first draft when you have one. You can upload it or paste a link on your page.`;
+  const slides = !o.slides ? '' : some ? `If you're planning to use slides, we'd also love a first draft when you have one. If you're not using any, tick "I'm not using slides" on the same page.`
+    : `If you're not using slides, tick "I'm not using slides" on that page and you're all set.`;
+  const send = some ? 'You can send them on your page whenever you have a moment.' : '';
+  const help = o.lead ? `If anything is holding you up, reply all or email ${o.leadFirst || 'us'} directly at ${o.lead} (copied here).`
+    : `If anything is holding you up, reach us through our Contact page: ${o.contact}`;
+  const sign = ['Thank you,', o.leadName, 'Wolverine Finance Association'].filter(Boolean);
+  const footer = "You're getting this because you're a confirmed speaker for a Wolverine Finance Association event.";
+  const list = some ? `<ul style="margin:0 0 12px;padding-left:20px">${o.missing.map((m) => `<li>${escHtml(m)}</li>`).join('')}</ul>` : '';
+  return {
+    to: [o.email], ...(o.lead && o.lead !== o.email ? { cc: [o.lead] } : {}),
+    subject: (some ? `A quick reminder for ${o.title}` : `Slides for ${o.title}`).replace(/[\r\n]+/g, ' '),
+    html: htmlEmail(p(escHtml(hello)) + p(escHtml(main)) + list + [slides, send].filter(Boolean).map((x) => p(escHtml(x))).join(''), { label: 'Open your page', url: o.url }, escHtml(footer),
+      p(escHtml(help)) + p(sign.map(escHtml).join('<br>'))),
+    text: [hello, main, some ? o.missing.map((m) => `- ${m}`).join('\n') : '', slides, send, `Open your page: ${o.url}`, help, sign.join('\n')].filter(Boolean).join('\n\n'),
   };
 }
 // Sends up to 100 separate emails in one request.
@@ -695,6 +742,55 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
         await db.from('waitlist').update({ notified_at: new Date().toISOString() }).eq('event_id', w.event_id).eq('email', w.email);
       }
     }
+
+    // Speaker reminders (148-speaker-nudges.sql): from 9 AM on a working day, a speaker or panelist whose due date passed
+    // in the last week gets one email listing what's still missing, with the officer running the event copied. Speakers
+    // who haven't sent slides (or said they aren't using any) get one gentle note after the slides date. Each is claimed
+    // first so it only goes out once, and released if the email didn't send.
+    try {
+      const nowMs = Date.now(), today = isoDay(nowMs), since = shiftIso(today, -7);
+      if (isWorkDay(today) && nowMs >= mtMs(today, '09:00')) {
+        const got = await db.from('speaker_pages').select('token, event_id, person_id, due, info, headshot_path, slides_path, nudged_at, slides_nudged_at').not('due', 'is', null).lt('due', today);
+        const pages = (got.error ? [] : got.data || []).filter((s) => !s.nudged_at || !s.slides_nudged_at);
+        if (pages.length) {
+          const ids = [...new Set(pages.map((s) => s.event_id))];
+          const { data: evs } = await db.from('events').select('id, title, cat, date, is_virtual, test').in('id', ids).gt('date', today);
+          const { data: gds } = await db.from('event_guides').select('event_id, data').in('event_id', ids);
+          const evOf = new Map((evs || []).map((e) => [e.id, e])), guideOf = new Map((gds || []).map((g) => [g.event_id, g.data || {}]));
+          const leads = [...new Set((gds || []).map((g) => String((g.data || {}).lead || '').trim().toLowerCase()).filter(Boolean))];
+          const { data: lp } = leads.length ? await db.from('members').select('email, first, last').in('email', leads) : { data: [] };
+          const leadOf = new Map((lp || []).map((m) => [String(m.email).toLowerCase(), m]));
+          for (const s of pages) {
+            const ev = evOf.get(s.event_id), g = guideOf.get(s.event_id);
+            if (!ev || ev.test || !g) continue;
+            const who = (Array.isArray(g.people) ? g.people : []).find((x: { id?: string }) => x && x.id === s.person_id);
+            const email = String(who?.email || '').trim().toLowerCase();
+            if (!who || who.status !== 'confirmed' || !/^\S+@\S+\.\S+$/.test(email) || testSet.has(email)) continue;
+            const i = s.info || {}, panel = ev.cat === 'panel', virt = !!ev.is_virtual, sdue = slidesDue(ev.date, s.due);
+            const missing = [!i.bio && 'Your bio', !s.headshot_path && 'Your headshot',
+              !(i.needs || i.needs_none) && (virt ? 'Any accommodations you need' : 'Dietary restrictions or accommodations'),
+              !i.linkedin_ok && (virt ? 'Whether we can share your LinkedIn with students' : 'Whether we can show your LinkedIn QR code'),
+              (!i.photos || !i.record) && (virt ? 'Whether screenshots and recording are okay' : 'Whether photos and recording are okay'),
+              !panel && !i.topic && 'Your topic'].filter(Boolean) as string[];
+            const doMain = !s.nudged_at && s.due >= since && missing.length > 0;
+            const doSlides = !panel && !s.slides_nudged_at && !(s.slides_path || i.slides_link || i.slides_none) && sdue < today && sdue >= since;
+            if (!doMain && !doSlides) continue;
+            const stamp = new Date().toISOString();
+            let q = db.from('speaker_pages').update({ ...(doMain ? { nudged_at: stamp } : {}), ...(doSlides ? { slides_nudged_at: stamp } : {}) }).eq('token', s.token);
+            if (doMain) q = q.is('nudged_at', null);
+            if (doSlides) q = q.is('slides_nudged_at', null);
+            const claim = await q.select('token');
+            if (claim.error || !(claim.data || []).length) continue;
+            const lead = String(g.lead || '').trim().toLowerCase(), lm = leadOf.get(lead), leadFirst = String(lm?.first || '').trim();
+            const r = await resendBatch([speakerNudge({ first: String(who.first || '').trim(), email, title: String(ev.title || 'our event'), day: fmtDay(mtMs(ev.date, '12:00')),
+              url: `${site}/#speaker/${s.token}`, missing: doMain ? missing : [], slides: doSlides, lead, leadFirst, leadName: `${leadFirst} ${String(lm?.last || '').trim()}`.trim(), contact: `${site}/#contact` })]);
+            if (!r.ok) await db.from('speaker_pages').update({ ...(doMain ? { nudged_at: null } : {}), ...(doSlides ? { slides_nudged_at: null } : {}) }).eq('token', s.token);
+            else await db.from('change_log').insert({ who: 'automatic emails', text: `Reminded ${`${who.first || ''} ${who.last || ''}`.trim() || email} about ${doMain ? "what's still missing" : 'slides'} for "${ev.title}"` });
+            await new Promise((res) => setTimeout(res, 600));
+          }
+        }
+      }
+    } catch (_) { /* not set up yet (148-speaker-nudges.sql) */ }
 
     // Virtual events (142-virtual-events.sql). Everyone who signs up is emailed the join link, whatever their email
     // settings, since they need it to attend. Each one is recorded first, and cleared again if the email doesn't go out.
