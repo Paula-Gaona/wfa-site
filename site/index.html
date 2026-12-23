@@ -6798,6 +6798,7 @@ const guestMailCc = () => { const l = presidentsList(); return l.includes(sessio
 // A new message in Outlook on the web. Its usual compose link ignores a CC, so with one this uses the link Outlook opens
 // for "mailto:" addresses, which keeps it (checked in UVU Outlook, December 2026).
 function outlookTo(to, cc, subject){
+  to = String(to || '').trim().replace(/^[<\s]+|[>\s.,;:]+$/g, '');   // a stray full stop or space after the address makes Outlook drop it
   const base = 'https://outlook.office.com/mail/deeplink/compose?', addr = x => encodeURIComponent(x).replace(/%40/g, '@');
   return cc.length ? base + 'mailtouri=' + encodeURIComponent(`mailto:${addr(to)}?cc=${cc.map(addr).join(',')}&subject=${encodeURIComponent(subject)}`) : base + 'to=' + encodeURIComponent(to) + '&subject=' + encodeURIComponent(subject);
 }
