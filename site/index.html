@@ -3598,7 +3598,7 @@ function viewSpeaker(){
   const yn = (id, val, label, hint) => `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ''}<select id="${id}"><option value="">Choose…</option><option value="yes" ${val === 'yes' ? 'selected' : ''}>Yes</option><option value="no" ${val === 'no' ? 'selected' : ''}>No</option></select></label>`;
   const fold = (title, md, open) => `<details class="panel spk-fold" data-fold="${title}" ${(ui.spkFolds || {})[token + title] ?? open ? 'open' : ''}><summary><strong>${title}</strong></summary><div style="margin-top:10px">${mdToHtml(md.replace(/\{site\}/g, SITE_URL)).replace(/<a href="http/g, '<a target="_blank" rel="noopener" href="http')}</div></details>`;
   const hostQs = panelHostQs(x), outline = panel ? '' : guestOutline(x, talk);
-  const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${toBullets(panelTopics(x, talk))}\n\nNo slides are needed.${hostQs.length ? ` Our host will then ask each panelist about:\n${toBullets(hostQs)}` : ''}` : '';
+  const cover = panel ? `Your talk is ${talk} minutes${x.n > 1 && x.pos ? `, and you’re ${ORD_WORDS[x.pos - 1] || 'number ' + x.pos} of ${NUM_WORDS[x.n] || x.n} right now (the order can still change)` : ''}. We ask each panelist to cover:\n${toBullets(panelTopicsTimed(x, talk))}\n\nNo slides are needed.${hostQs.length ? ` Our host will then ask each panelist about:\n${toBullets(hostQs)}` : ''}` : '';
   return page(eyebrow, esc(x.title), `${pv ? `<div class="notice" style="display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><span style="flex:1 1 16rem"><strong>Preview for officers.</strong> This is what ${pv.name ? esc(pv.name) : panel ? 'a panelist' : 'the speaker'} sees${pvWho && (guidePeople(pvEv).find(p => p.id === pvWho) || {}).status === 'confirmed' ? '' : ' once they’re confirmed and you send their link'}. Nothing can be filled in here.</span><button type="button" class="btn ghost small" data-act="guide-open" data-id="${esc(pvEv)}">Back to the guide</button></div>` : ''}<p style="margin:0">Hi ${esc(x.first || 'there')}, thank you for ${panel ? 'joining our panel' : 'speaking to our members'}! Here’s everything for the day, and a place to send us what we need. Only you and our officers can open this page.</p>
     <section class="panel"><dl class="facts"><dt>When</dt><dd>${niceDay(x.date)}, ${fmtTime(e.start)}–${fmtTime(e.end)} <span class="hint">Mountain Time</span></dd><dt>Where</dt><dd>${virt ? `Online. ${/^https?:\/\//i.test(x.join_url || '') ? `<a href="${esc(x.join_url)}" target="_blank" rel="noopener">Join the call ↗</a>` : 'We’ll add the link to join here.'}</dd><dt>Join by</dt><dd><strong>${clockAt(e, -V_EARLY)}</strong> <span class="hint">${V_EARLY} minutes early, to test your sound and camera</span>` : esc(x.loc)}</dd><dt>Your talk</dt><dd>About ${talk} minutes${panel || !T.m.qa ? '' : ', then Q&A'}</dd>
       ${dressLine(e) ? `<dt>What to wear</dt><dd>${esc(dressLine(e))}</dd>` : ''}<dt>Questions?</dt><dd>${who}</dd></dl></section>
@@ -5416,7 +5416,7 @@ const V_SAID = 'Here’s some of what students told us afterward:\n\n[Add two or
 function panelMailText(key, e, o, c){
   const g = guideOf(e.id), ok = guidePeople(e.id).filter(p => p.status === 'confirmed'), N = panelPlan(g.target || ok.length).n, T = panelTimes(N, g.sched, evDur(e), e.virtual), t = T.m.talk, n = NUM_WORDS[N] || N;
   const sched = panelSched(e, T).join('\n');
-  const parts = toBullets(panelTopics(g, t)), hostQs = toBullets(panelHostQs(g));
+  const parts = toBullets(panelTopicsTimed(g, t)), hostQs = toBullets(panelHostQs(g));
   const len = T.total === 120 ? 'Two hours' : T.total === 90 ? 'An hour and a half' : T.total === 60 ? 'One hour' : `${T.total} minutes`;
   if (key === 'invite') return { subject: 'Invitation to join our panel: {event}', closing: 'Sincerely,', body:
 `Hi {first},
@@ -5614,6 +5614,8 @@ const outlineStd = talk => talkOutline(talk).replace(/^## .*\n/, '').replace('co
 const guestOutline = (g, talk) => typeof g.outline === 'string' ? g.outline.trim() : outlineStd(talk);
 const panelTopicsStd = t => panelParts(t).map(([l]) => PANEL_PARTS_YOU[l] || l);
 const panelTopics = (g, t) => { const l = toLines(g.topics); return l.length ? l : panelTopicsStd(t); };
+// The same list for the panelist, with how long to spend on each part (our own topics only: officers' wording has no times).
+const panelTopicsTimed = (g, t) => toLines(g.topics).length ? panelTopics(g, t) : panelParts(t).map(([l, m]) => `${PANEL_PARTS_YOU[l] || l} (about ${halves(m)} minute${m > 1 ? 's' : ''})`);
 const panelHostQs = g => typeof g.hostqs === 'string' ? toLines(g.hostqs) : PANEL_HOST_QS;
 function topicsModal(id){
   const e = evById(id), g = guideOf(id), panel = e.cat === 'panel', cur = panel ? panelTopics(g, topicsTalk(e)) : guestTopics(g), cur2 = panel ? panelHostQs(g).join('\n') : guestOutline(g, topicsTalk(e));
