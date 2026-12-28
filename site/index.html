@@ -7922,7 +7922,7 @@ function teamsBox(e){
   if (e.joinUrl) return `<details class="card" style="padding:12px 16px"><summary style="cursor:pointer;font-weight:600">Teams meeting settings to check</summary><div class="hint" style="margin-top:6px">In Teams, open the meeting and choose Meeting options.</div>${list}</details>`;
   return `<div class="notice stack" style="gap:8px"><span><strong>There’s no link to join yet.</strong> The speaker page, the 1-week email, and everyone who RSVPs need it.</span>
     <ol style="margin:0;padding-left:1.3em"><li>Create the meeting. The button opens Teams with the title${e.start ? ' and time' : ''} filled in. Sign in with your UVU account and save it.</li>
-    <li>Open the meeting in Teams, choose <strong>Meeting options</strong>, and set these:${list}</li><li>Copy the meeting’s join link and paste it here under <strong>Edit details</strong>.</li></ol>
+    <li>Open the meeting in Teams, choose <strong>Meeting options</strong>, and set these:${list}</li><li>Copy the meeting’s join link and paste it under <strong>Link to join</strong> in the first step below.</li></ol>
     <div><a class="btn small" href="${esc(teamsNewUrl(e))}" target="_blank" rel="noopener">Create the Teams meeting ↗</a></div></div>`;
 }
 const V_INVITE = ' Then add them to the Teams meeting as an attendee, so it’s on their calendar with the link. If their name shows under Who can present, pick them there. If not, make them a presenter when they join.';
@@ -7934,7 +7934,7 @@ const V_DAYOF = n => [0, 'The day of the event', 'Run the tech check and the cal
     [['Open the call 20 minutes early and run the tech check'], ['Put the check-in code in the chat'], ['Ask students for one thing they learned, and save the chat']]];
 const pickStep = (S, what, f) => { const s = [...S.find(x => x[2] === what)]; return f ? f(s) || s : s; };
 const V_GUIDE_STEPS = [
-  [-56, 'As soon as the event is decided', 'Settle the speaker, topic, and date', 'Ask what time zone they’re in, and give them every time in Mountain Time. Check the schedule above, since the invitation uses it. ' + V_CALL, '', '',
+  [-56, 'As soon as the event is decided', 'Settle the speaker, topic, and date', 'Ask what time zone they’re in, and give them every time in Mountain Time. Check the schedule above, since the invitation uses it. ' + V_CALL, '', 'join',
     [['Settle the speaker, topic, and date'], ['Make the Teams or Zoom meeting and add the link']]],
   pickStep(GUIDE_STEPS, 'Email the official invitation', s => { s[3] = 'It gives the date, time, and how long they’d speak, says it’s online, and asks them to reply if they can make it. Everything else waits for their page.'; }),
   pickStep(GUIDE_STEPS, 'Send them their speaker page', s => { s[3] = 'Mark the speaker as confirmed in the list above, then send the thank-you email with their private link. Their page has the schedule, the link to join, and an outline, and it’s where they send their bio, headshot, and slides. The bio and headshot are due 5 weeks before the event or a week after you send it, whichever is sooner.' + V_INVITE; s[6] = [...s[6], ['Add the speaker to the Teams meeting, so it’s on their calendar']]; }),
@@ -7999,7 +7999,7 @@ const PANEL_STEPS = [
     [['Send a thank-you to each panelist'], ['Return the borrowed sign holders'], ['Check that attendance is complete'], ['Post a recap with photos', 2]]]
 ];
 const V_PANEL_STEPS = [
-  [-56, 'As soon as the panel is decided', 'Set the target date and the call', 'Pick the date first. Decide how many panelists you’re aiming for and set it under The schedule above. A panel is three or more; fewer than that is a guest speaker event. Give panelists every time in Mountain Time, since some may be in other time zones. ' + V_CALL, '', '',
+  [-56, 'As soon as the panel is decided', 'Set the target date and the call', 'Pick the date first. Decide how many panelists you’re aiming for and set it under The schedule above. A panel is three or more; fewer than that is a guest speaker event. Give panelists every time in Mountain Time, since some may be in other time zones. ' + V_CALL, '', 'join',
     [['Set the target date and how many panelists to aim for'], ['Make the Teams or Zoom meeting and add the link']]],
   pickStep(PANEL_STEPS, 'Invite panelists for that date', s => { s[1] = 'Once the date is set'; s[3] = 'Add everyone you’re asking to the list above. Each one gets their own invitation: a short timed talk online, no slides, then questions. It asks them to reply if they can make it. Everything else waits for their page.'; }),
   pickStep(PANEL_STEPS, 'Send them their panelist page', s => { s[3] = 'Mark them as confirmed in the list above, then send the thank-you email with their private link. Their page has the schedule, the link to join, and what to cover, and it’s where they send their bio and headshot. Those are due 5 weeks before the event or a week after you send it, whichever is sooner.' + V_INVITE; s[6] = [...s[6], ['Add each panelist to the Teams meeting, so it’s on their calendar']]; }),
@@ -8715,6 +8715,7 @@ function guideBody(){
           const back = st === 'returned' && rq.note ? `<div class="notice"><span><strong>A president asked for changes:</strong> ${esc(rq.note)}</span></div>` : '';
           if (n < need) return back + `<div class="hint"><strong>Locked.</strong> ${isPanel ? `It can go to a president once three panelists are marked confirmed (${n} so far).` : 'It can go to a president once the speaker is marked confirmed in the list above.'}</div><div><button class="btn ghost small" data-act="guide-edit" data-id="${e.id}">Write the description and RSVP maximum now</button></div>`;
           return back + `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn small" data-act="post-preview" data-id="${e.id}">${presidentsList().includes(session) ? 'Preview and post it' : back ? 'Preview and send it to a president again' : 'Preview and send to a president'}</button><button class="btn ghost small" data-act="guide-edit" data-id="${e.id}">Edit the details and description</button></div>`; })() : ''}
+        ${extra === 'join' && e ? `<div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="flex:1 1 16rem;margin:0">Link to join<input id="gj-url" type="url" placeholder="https://…" value="${esc(e.joinUrl || '')}"></label><button class="btn small" data-act="gj-save" data-id="${e.id}">${e.joinUrl ? 'Update the link' : 'Save the link'}</button></div><span class="hint">${e.joinUrl ? 'Saved. If you change it, everyone who signed up is emailed the new one.' : 'Paste the meeting’s join link here. The speaker page, the 1-week email, and everyone who RSVPs get it from here.'}</span>` : ''}
         ${extra === 'flyer' ? (e ? flyerChecklist(e) : '<span class="hint">Pick an event above to make its flyers.</span>') : ''}
         ${extra === 'count' && e ? `<div class="hint"><strong>${n} panelist${n === 1 ? '' : 's'} confirmed</strong>, aiming for ${target}. ${n < PANEL_MIN ? 'That’s fewer than three: run it as a guest speaker event, or move the date.' : n < target ? 'Enough to go ahead. Set the number of panelists to ' + n + ' once you stop inviting.' : 'You’ve reached your number.'}</div>` : ''}
         ${extra === 'roles' && e ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost small" data-act="gr-go">${mine.length ? 'Go to the roles' : 'Assign roles'}</button><span class="hint">${mine.length ? `${filled} of ${spots} spots filled` : 'No roles set up for this event yet.'}${isPanel && !virt && mine.length && guides < 2 ? ` <strong>${guides ? 'The second guide isn’t assigned yet.' : 'No guides are assigned yet. A panel needs two.'}</strong>` : ''}${isWs && !mine.some(r => /check.?in|door/i.test(r.name) && (r.officers || []).filter(Boolean).length) ? ' <strong>Nobody is on the door yet.</strong>' : ''}</span></div>` : ''}
@@ -11946,6 +11947,12 @@ document.addEventListener('click', async ev => {
       let none = false;
       await act(async () => { const r = await sb.from('events').update({ cap: want }).eq('id', id).select('id'); if (r.error) throw r.error; none = Array.isArray(r.data) && !r.data.length;
         if (!none) await logChange(`Set the RSVP maximum for “${ev.title}” to ${want} (the number food was ordered for)`); }, () => none ? 'Only a president can change a posted event. Ask one to press this.' : 'RSVP maximum set to ' + want);
+      break; }
+    case 'gj-save': { const ev = evById(id); if (!ev) break; const raw = ((document.getElementById('gj-url') || {}).value || '').trim(), url = raw ? jobUrl(raw) : '';
+      if (raw && !url){ toast('Paste the full link to join, like https://teams.microsoft.com/…'); break; }
+      if (!url && !ev.joinUrl){ toast('Paste the link to join first.'); break; }
+      if (url === (ev.joinUrl || '')){ toast('That link is already saved.'); break; }
+      await act(async () => { await saveJoinLink(id, url); await logChange(`${url ? (ev.joinUrl ? 'Changed' : 'Added') : 'Removed'} the link to join for “${ev.title}”`); }, url ? 'Link to join saved' : 'Link to join removed');
       break; }
     case 'post-preview': postPreviewModal(id); break;
     case 'run-go': { const ev = evById(id); if (!ev) break; closeModal();
