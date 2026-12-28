@@ -3088,6 +3088,19 @@ function viewRecaps(){
 }
 
 /* ---------- Member views ---------- */
+// The prize text as typed, with lines that start with -, * or a bullet dot turned into a real bulleted list.
+function prizeHtml(text){
+  const out = []; let items = [];
+  const flush = () => { if (items.length){ out.push(`<ul style="margin:4px 0 0;padding-left:22px">${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`); items = []; } };
+  for (const raw of String(text || '').split('\n')){
+    const l = raw.trim();
+    if (!l) continue;
+    if (/^[•\-*]\s*/.test(l)) items.push(l.replace(/^[•\-*]\s*/, ''));
+    else { flush(); out.push(`<p style="margin:0">${esc(l)}</p>`); }
+  }
+  flush();
+  return out.join('');
+}
 // This season's prize, at the top of the Leaderboard page. Admins edit it right there (settings.lb_prize).
 function lbPrizeBox(){
   const text = db.settings.lbPrize;
@@ -3097,7 +3110,7 @@ function lbPrizeBox(){
   if (!text) return can('admin') && text !== null ? '<div><button class="btn ghost small" data-act="prize-edit">Add a prize announcement</button></div>' : '';
   return `<section class="panel stack" style="gap:6px;border-left:4px solid var(--gold,#D2AC5F);border-radius:0">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><div class="eyebrow">This season’s prize</div>${can('admin') ? '<button class="btn ghost small" data-act="prize-edit">Edit</button>' : ''}</div>
-      <p style="margin:0;font-size:1.05rem;white-space:pre-wrap">${esc(text)}</p></section>`;
+      <div style="font-size:1.05rem">${prizeHtml(text)}</div></section>`;
 }
 // Active bonus point rules (see pointRulesSection), shown to members on the Leaderboard.
 function activeRules(){ return (db.pointRules || []).filter(r => Date.parse(r.deadline) >= Date.now()).sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline)); }
