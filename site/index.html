@@ -6732,6 +6732,11 @@ function statsBody(){
   const majOther = majRows.slice(10).reduce((s, r) => s + r[1], 0);
   if (majOther) majTop.push(['Other majors', majOther, `${majRows.length - 10} other majors: ${majOther} members`]);
 
+  // Year in school, in order, then anyone who hasn't set it
+  const yrCount = {};
+  members.forEach(u => { const k = YEARS.includes(u.year) ? u.year : u.year || 'Not set'; yrCount[k] = (yrCount[k] || 0) + 1; });
+  const yrRows = [...YEARS, ...Object.keys(yrCount).filter(k => !YEARS.includes(k) && k !== 'Not set'), 'Not set'].filter(k => yrCount[k]).map(k => [k, yrCount[k], `${k}: ${yrCount[k]} of ${members.length} members`]);
+
   // Career interests
   const answered = members.filter(u => (u.interests || []).length);
   const intCount = {};
@@ -6768,6 +6773,7 @@ function statsBody(){
       ${panel('Average attendance by event type', range, hbars(catRows))}
       ${panel('Most engaged members', 'Events attended ' + range, hbars(top))}
       ${panel('Career interests', `${answered.length} of ${members.length} members picked at least one`, hbars(intRows))}
+      ${panel('Year in school', 'All members', hbars(yrRows))}
       ${panel('Majors', 'All members. Double majors count once for each.', hbars(majTop))}
       ${panel('New members by month', range, hbars(monthRows))}
     </div>
