@@ -1027,7 +1027,7 @@ async function putData(R){
   const codes = {}; (R.codes || []).forEach(c => codes[c.event_id] = c.code);
   const joins = {}; (Array.isArray(R.joinLinks) ? R.joinLinks : []).forEach(x => joins[x.event_id] = x.url);
   db.events = (R.events || []).map(e => ({ id:e.id, title:e.title, cat:e.cat, date:e.date, start:(e.start_time || '').slice(0,5), end:(e.end_time || '').slice(0,5), loc:e.loc, cap:e.cap || 0, desc:e.descr || '', code:codes[e.id] || null, draft:!!e.draft, planNotes:e.plan_notes || '',
-    teamMin:e.team_min || 2, teamMax:e.team_max || 4, teamLimit:e.team_limit || null, teamMode:e.team_mode || 'fcfs', regDeadline:e.reg_deadline || null, who:e.meeting_who || {}, membersOnly:!!e.members_only, qaEnabled:!!e.qa_enabled, points:e.points ?? null, showRsvps:e.show_rsvps !== false, checkinOpenedAt:e.checkin_opened_at || null, regMode:e.reg_mode || 'rsvp', regUrl:e.reg_url || '', host:e.host || '', dress:DRESS[e.dress_code] ? e.dress_code : '', dressNote:e.dress_note || '', inStats:e.in_stats !== false, speakers:Array.isArray(e.speakers) ? e.speakers : [], guestOpens:e.guest_rsvp_opens || null, rsvpOpens:e.rsvp_opens || null, rsvpCloses:e.rsvp_closes || null, guestDelay:e.guest_rsvp_delay ?? null, publishedAt:e.published_at || null, comingSoon:!!e.coming_soon, soonDesc:e.soon_desc || '', virtual:!!e.is_virtual, joinUrl:joins[e.id] || '', travel:e.travel || '', travelNote:e.travel_note || '' }));
+    teamMin:e.team_min || 2, teamMax:e.team_max || 4, teamLimit:e.team_limit || null, teamMode:e.team_mode || 'fcfs', regDeadline:e.reg_deadline || null, who:e.meeting_who || {}, membersOnly:!!e.members_only, qaEnabled:!!e.qa_enabled, points:e.points ?? null, showRsvps:e.show_rsvps !== false, checkinOpenedAt:e.checkin_opened_at || null, regMode:e.reg_mode || 'rsvp', regUrl:e.reg_url || '', host:e.host || '', dress:DRESS[e.dress_code] ? e.dress_code : '', dressNote:e.dress_note || '', inStats:e.in_stats !== false, speakers:Array.isArray(e.speakers) ? e.speakers : [], guestOpens:e.guest_rsvp_opens || null, rsvpOpens:e.rsvp_opens || null, rsvpCloses:e.rsvp_closes || null, guestDelay:e.guest_rsvp_delay ?? null, publishedAt:e.published_at || null, comingSoon:!!e.coming_soon, soonDesc:e.soon_desc || '', virtual:!!e.is_virtual, allAreas:!!e.all_areas, joinUrl:joins[e.id] || '', travel:e.travel || '', travelNote:e.travel_note || '' }));
   db.carpoolReady = (R.events || []).some(e => 'travel' in e); db.carpool = Array.isArray(R.carpool) ? R.carpool : null;
   db.stats = {}; (R.stats || []).forEach(x => db.stats[x.event_id] = x);
   const group = rows => { const o = {}; (rows || []).forEach(x => (o[x.event_id] = o[x.event_id] || []).push(x.email)); return o; };
@@ -3129,7 +3129,7 @@ function viewRoadmap(){
   const u = session ? me() : null, st = ui.road = ui.road || {}, now = roadSemNow();
   const sem = ROAD_SEMS[st.sem] ? st.sem : now, mine = u && YEARS.includes(u.year) ? u.year : '', year = YEARS.includes(st.year) ? st.year : mine;
   const own = !!u && year === mine && sem === now, r = roadFor(year, u ? u.interests : [], u ? u.interestTop : [], sem);
-  const panel = upcoming().find(e => e.cat === 'panel' && !e.draft && /careers? in finance/i.test(e.title));
+  const panel = upcoming().find(e => !e.draft && (e.allAreas || (e.cat === 'panel' && /careers? in finance/i.test(e.title))));   // the box on the event, or its title
   const who = year ? ROAD_WHO[year][sem === 'summer' ? 1 : 0] : '';
   return `<div class="view">
     <section class="page-head"><div class="eyebrow">Careers</div><h1 class="page">My roadmap</h1>
@@ -9032,6 +9032,7 @@ function viewOfficer(){
           <label id="ev-soon-wrap" ${e?.comingSoon ? '' : 'hidden'}>Coming-soon description <span class="hint">Optional. A short teaser, like “Lunch with a Goldman Sachs VP. Seats are limited; RSVPs open soon.”</span><textarea id="ev-soon-desc" rows="3" maxlength="1000">${esc(e?.soonDesc || '')}</textarea></label>`
           : e?.comingSoon ? '<span class="hint">This draft has a coming-soon page: its link shows the title and “coming soon” until it’s published. Only event leads can change that.</span>' : '') : ''}
         <label class="check" id="ev-qa-wrap" ${SPEAKER_CATS.includes(e?.cat) ? '' : 'hidden'}><input type="checkbox" id="ev-qa" ${e?.qaEnabled ? 'checked' : ''}> Add Q&A <span class="hint">People can submit questions for the speaker ahead of time. Only officers see them.</span></label>
+        <label class="check" id="ev-areas-wrap" ${(e?.cat || ui.evNewCat || Object.keys(CATS)[0]) === 'panel' ? '' : 'hidden'}><input type="checkbox" id="ev-areas" ${e?.allAreas ? 'checked' : ''}> Covers every area of finance <span class="hint">Like a Careers in Finance panel. My roadmap points members who aren’t sure what they want to this event.</span></label>
         <label>Check-in code <span class="hint">(optional)</span>
           <span class="row" style="gap:8px;flex-wrap:nowrap"><input id="ev-code" maxlength="8" autocomplete="off" value="${esc(e?.code || '')}" placeholder="e.g. BULL" style="font-family:var(--mono);text-transform:uppercase;letter-spacing:.15em;flex:1;min-width:0"><button type="button" class="btn ghost small" data-act="ev-gen-code">Generate</button></span>
           <span class="hint">Members type this at the event to check in. It only works on the event’s date. Leave blank to make one on the day.</span></label>
@@ -11258,6 +11259,7 @@ function syncCaseBox(){
   const pw = document.getElementById('ev-pts-wrap'); if (pw) pw.hidden = c.value !== 'other';
   const mo = document.getElementById('ev-mo-wrap'), qa = document.getElementById('ev-qa-wrap');
   if (mo) mo.hidden = c.value === 'officer_meeting' || (document.getElementById('ev-reg') || {}).value === 'link'; if (qa) qa.hidden = !SPEAKER_CATS.includes(c.value);
+  const ar = document.getElementById('ev-areas-wrap'); if (ar) ar.hidden = c.value !== 'panel';
   const noRsvp = ['officer_meeting', 'case_competition'].includes(c.value), rg = document.getElementById('ev-reg'), reg = noRsvp || !rg ? 'rsvp' : rg.value;
   const rw = document.getElementById('ev-reg-wrap'); if (rw) rw.hidden = noRsvp;
   const hw = document.getElementById('ev-host-wrap'); if (hw) hw.hidden = document.getElementById('ev-cat')?.value === 'officer_meeting';
@@ -13424,6 +13426,8 @@ async function handleSubmit(f, v, err){
     const virtual = !!(document.getElementById('ev-virtual') || {}).checked, joinRaw = virtual ? v('ev-join') : '', joinLink = joinRaw ? jobUrl(joinRaw) : '';
     if (virtual) e.loc = 'Virtual'; else if (cur0.virtual && e.loc === 'Virtual') e.loc = '';
     if (virtual || cur0.virtual) e.is_virtual = virtual;
+    const areas = e.cat === 'panel' && !!(document.getElementById('ev-areas') || {}).checked;
+    if (areas || cur0.allAreas) e.all_areas = areas;   // only sent when it matters, so saving works before 150-all-areas-panel.sql is run
     if (joinRaw && !joinLink) return err('ev-err', 'Paste the full link to join, like https://zoom.us/j/…');
     if (!e.title || !e.date || !e.start_time || !e.end_time || !e.loc) return err('ev-err', 'Fill in the title, date, times, and location.');
     if (e.end_time <= e.start_time) return err('ev-err', 'End time must be after the start time.');
