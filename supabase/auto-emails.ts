@@ -225,7 +225,7 @@ function htmlEmail(bodyHtml: string, button: { label: string; url: string }, foo
 </div>`;
 }
 
-// ---------- My roadmap (the same wording as the My roadmap page in site/index.html; change both together) ----------
+// ---------- My roadmap (copied from the My roadmap page in site/index.html, with types added; change both together) ----------
 const ROAD_GROUPS: Record<string, string[]> = { bank: ['Investment banking', 'Sales & trading', 'Equity research'], buy: ['Private equity', 'Hedge funds', 'Venture capital'],
   invest: ['Asset management', 'Wealth management'], corp: ['Corporate development', 'FP&A (financial planning & analysis)', 'Investor relations', 'Treasury'] };
 const ROAD_NAMES: Record<string, string> = { bank: 'Investment banking, sales & trading, and equity research', buy: 'Private equity, hedge funds, and venture capital', invest: 'Asset and wealth management', corp: 'Corporate finance' };
@@ -235,6 +235,10 @@ const ROAD_WHO: Record<string, string[]> = { Freshman: ['freshmen', 'students wh
 const RD_JOBS = '<a href="#jobs">job board</a>', RD_PROG = '<a href="#programs">Early programs</a>';
 const RD_VC: any = ['For venture capital, look for part-time work at a startup. Firms hire people who\u2019ve seen one from the inside.', 'Venture capital'];
 const RD_SOON = 'Internships for the summer after your junior year';
+// A step that depends on what the student has lined up. k = which thing: 's' an internship this (coming) summer, 'n' one
+// for the summer after junior year (sophomores), 'j' a full-time job. RN: for people still looking. RY / RX: the two halves
+// of an "If you have\u2026 / If you don't\u2026" pair. RO: for seniors holding an offer they haven't accepted. See roadStep.
+const RN = (k: string, t: string, only?: string): any => ({ k, w: 'no', t, only }), RY = (k: string, lead: string, t: string): any => ({ k, w: 'yes', lead, t }), RX = (k: string, lead: string, t: string): any => ({ k, w: 'no', lead, t }), RO = (lead: string, t: string): any => ({ k: 'j', w: 'offer', lead, t });
 // ROAD[semester][year][group] = what to do. A two-part entry only shows for people interested in that path.
 // In summer, the year is the one the student just finished. Graduate students get the senior list plus one line.
 const ROAD: any = {
@@ -245,105 +249,142 @@ const ROAD: any = {
       invest: ['Come to events and start coffee chats with officers and upperclassmen.', 'Start following the markets, and pick one investment you can explain.', 'Protect your GPA and get a first r\u00e9sum\u00e9 made.'],
       corp: ['Come to events and start coffee chats with officers and upperclassmen.', 'Start learning Excel. It\u2019s the skill every corporate finance interview checks.', 'Protect your GPA and get a first r\u00e9sum\u00e9 made.'] },
     Sophomore: {
-      bank: [`Apply now. ${RD_SOON} start posting this fall, and they fill early. They\u2019re on the ${RD_JOBS}.`, 'Have a coffee chat every week or two, and practice technical questions weekly.', `Apply to the sophomore programs on ${RD_PROG}. Most have fall deadlines.`, 'Line up something for this coming summer too.'],
-      buy: [`Apply for banking internships now, since that\u2019s the usual way in. ${RD_SOON} start posting this fall.`, `Apply to the sophomore programs on ${RD_PROG}. Most have fall deadlines.`, 'Ask local private equity firms, venture funds, and search funds about this coming summer.', RD_VC],
-      invest: [`Apply to the sophomore programs on ${RD_PROG}.`, `Apply for this coming summer at wealth and asset managers as roles post on the ${RD_JOBS}.`, 'Keep up coffee chats, and be ready to talk about one investment you like.'],
-      corp: [`Apply for this coming summer. Companies post summer internships from fall through spring, and they\u2019re on the ${RD_JOBS}.`, 'Have coffee chats with people who work in corporate finance.', 'Keep building Excel, and get your r\u00e9sum\u00e9 reviewed.'] },
+      bank: [RN('n', `Apply now. ${RD_SOON} start posting this fall, and they fill early. They\u2019re on the ${RD_JOBS}.`), 'Have a coffee chat every week or two, and practice technical questions weekly.', `Apply to the sophomore programs on ${RD_PROG}. Most have fall deadlines.`, RN('s', 'Line up something for this coming summer too.')],
+      buy: [RN('n', `Apply for banking internships now, since that\u2019s the usual way in. ${RD_SOON} start posting this fall.`), `Apply to the sophomore programs on ${RD_PROG}. Most have fall deadlines.`, RN('s', 'Ask local private equity firms, venture funds, and search funds about this coming summer.'), RD_VC],
+      invest: [`Apply to the sophomore programs on ${RD_PROG}.`, RN('s', `Apply for this coming summer at wealth and asset managers as roles post on the ${RD_JOBS}.`), 'Keep up coffee chats, and be ready to talk about one investment you like.'],
+      corp: [RN('s', `Apply for this coming summer. Companies post summer internships from fall through spring, and they\u2019re on the ${RD_JOBS}.`), 'Have coffee chats with people who work in corporate finance.', 'Keep building Excel, and get your r\u00e9sum\u00e9 reviewed.'] },
     Junior: {
-      bank: ['If you have an offer for next summer, keep your grades up and sharpen accounting, Excel, and modeling.', `If you don\u2019t, most seats were filled last spring. Apply to boutiques, regional banks, valuation groups, and any openings on the ${RD_JOBS} now.`, 'Keep networking. Full-time recruiting next fall leans on it.'],
-      buy: ['If you have an offer for next summer, keep your grades up and sharpen accounting, Excel, and modeling.', 'If you don\u2019t, apply to boutiques, regional banks, and valuation groups, and reach out to local firms directly.', RD_VC],
-      invest: [`Apply now for this coming summer. Fall is the main season at the big firms, and roles are on the ${RD_JOBS}.`, 'Be ready to pitch a stock in interviews.', 'Keep up coffee chats with people in the field.'],
-      corp: [`Apply now for this coming summer. Many big internship programs recruit in the fall, and they\u2019re on the ${RD_JOBS}.`, 'Keep applying through spring. Smaller companies post later.', 'Have coffee chats with people at the companies you\u2019re applying to.'] },
+      bank: [RY('s', 'If you have an offer for next summer, ', 'keep your grades up and sharpen accounting, Excel, and modeling.'), RX('s', 'If you don\u2019t, ', `most seats were filled last spring. Apply to boutiques, regional banks, valuation groups, and any openings on the ${RD_JOBS} now.`), 'Keep networking. Full-time recruiting next fall leans on it.'],
+      buy: [RY('s', 'If you have an offer for next summer, ', 'keep your grades up and sharpen accounting, Excel, and modeling.'), RX('s', 'If you don\u2019t, ', 'apply to boutiques, regional banks, and valuation groups, and reach out to local firms directly.'), RD_VC],
+      invest: [RN('s', `Apply now for this coming summer. Fall is the main season at the big firms, and roles are on the ${RD_JOBS}.`), 'Be ready to pitch a stock in interviews.', 'Keep up coffee chats with people in the field.'],
+      corp: [RN('s', `Apply now for this coming summer. Many big internship programs recruit in the fall, and they\u2019re on the ${RD_JOBS}.`), RN('s', 'Keep applying through spring. Smaller companies post later.'), 'Have coffee chats with people at the companies you\u2019re applying to.'] },
     Senior: {
-      bank: ['If you have a return offer, decide on it and stay in touch with your team.', `If you don\u2019t, full-time analyst recruiting is happening now and it\u2019s small. Apply right away, and add valuation, corporate banking, and credit roles from the ${RD_JOBS}.`],
-      buy: ['Jobs here are rare straight out of school. Apply to local firms, or start in banking or valuation and move over.', ['For venture capital, a job at a startup is a good way in.', 'Venture capital']],
-      invest: [`Full-time applications are open now. Apply from the ${RD_JOBS}.`, 'Be ready to pitch a stock and talk about the markets.'],
-      corp: [`Rotational programs and full-time analyst roles open in the fall. Apply now from the ${RD_JOBS}.`, 'If you have an offer you haven\u2019t accepted, keep interviewing so you can compare and negotiate. Base pay, signing bonus, and start date can all move, except in rotational programs where the whole class gets the same package.'] } },
+      bank: [RO('If you have a return offer, ', 'decide on it and stay in touch with your team.'), RX('j', 'If you don\u2019t, ', `full-time analyst recruiting is happening now and it\u2019s small. Apply right away, and add valuation, corporate banking, and credit roles from the ${RD_JOBS}.`)],
+      buy: [RN('j', 'Jobs here are rare straight out of school. Apply to local firms, or start in banking or valuation and move over.'), RN('j', 'For venture capital, a job at a startup is a good way in.', 'Venture capital')],
+      invest: [RN('j', `Full-time applications are open now. Apply from the ${RD_JOBS}.`), RN('j', 'Be ready to pitch a stock and talk about the markets.')],
+      corp: [RN('j', `Rotational programs and full-time analyst roles open in the fall. Apply now from the ${RD_JOBS}.`), RO('If you have an offer you haven\u2019t accepted, ', 'keep interviewing so you can compare and negotiate. Base pay, signing bonus, and start date can all move, except in rotational programs where the whole class gets the same package.')] } },
   spring: {
     Freshman: {
-      bank: ['Have two coffee chats this semester with alumni or professionals in the field.', `Apply to the freshman programs on ${RD_PROG}. Most of them open in spring.`, 'Get your GPA up and your r\u00e9sum\u00e9 made. Early programs screen on both.', 'A stretch goal: some freshmen land a summer internship at a small local firm, startup, or search fund by asking directly.'],
-      buy: ['Most people get here through banking first, so follow the banking steps: coffee chats, freshman programs, GPA, and a r\u00e9sum\u00e9.', 'Meet the Utah firms at our events.', 'A stretch goal: some freshmen land a summer internship at a small local firm, startup, or search fund by asking directly.', RD_VC],
-      invest: ['Have two coffee chats this semester with alumni or professionals in the field.', 'Follow the markets, and be ready to talk about one investment you like.', 'A stretch goal: some freshmen land a summer internship at a small local wealth manager by asking directly.'],
-      corp: ['Have two coffee chats this semester with alumni or professionals in the field.', 'Get good at Excel.', 'Look for a summer job that involves numbers. A stretch goal: some freshmen land an internship at a small company by asking directly.'] },
+      bank: ['Have two coffee chats this semester with alumni or professionals in the field.', `Apply to the freshman programs on ${RD_PROG}. Most of them open in spring.`, 'Get your GPA up and your r\u00e9sum\u00e9 made. Early programs screen on both.', RN('s', 'A stretch goal: some freshmen land a summer internship at a small local firm, startup, or search fund by asking directly.')],
+      buy: ['Most people get here through banking first, so follow the banking steps: coffee chats, freshman programs, GPA, and a r\u00e9sum\u00e9.', 'Meet the Utah firms at our events.', RN('s', 'A stretch goal: some freshmen land a summer internship at a small local firm, startup, or search fund by asking directly.'), RD_VC],
+      invest: ['Have two coffee chats this semester with alumni or professionals in the field.', 'Follow the markets, and be ready to talk about one investment you like.', RN('s', 'A stretch goal: some freshmen land a summer internship at a small local wealth manager by asking directly.')],
+      corp: ['Have two coffee chats this semester with alumni or professionals in the field.', 'Get good at Excel.', RN('s', 'Look for a summer job that involves numbers. A stretch goal: some freshmen land an internship at a small company by asking directly.')] },
     Sophomore: {
-      bank: [`Apply now if you haven\u2019t. Banks are filling ${RD_SOON.toLowerCase()} this winter and spring. They\u2019re on the ${RD_JOBS}.`, 'Practice technical questions weekly.', `Check ${RD_PROG} for the ones with spring deadlines.`, 'Line up something for this summer too.'],
-      buy: [`Apply for banking internships now, since that\u2019s the usual way in. Banks are filling ${RD_SOON.toLowerCase()} this winter and spring.`, 'Ask local private equity firms, venture funds, and search funds about this summer. They hire late and informally.', RD_VC],
-      invest: [`Apply for this summer at wealth and asset managers. Roles are on the ${RD_JOBS}.`, 'Keep up coffee chats. The big firms open next year\u2019s programs over the summer and fall.'],
-      corp: [`Apply for this summer. Companies keep posting through spring, and any finance or accounting role counts. They\u2019re on the ${RD_JOBS}.`, 'Keep your r\u00e9sum\u00e9 current. Next year\u2019s internships start posting in the fall.'] },
+      bank: [RN('n', `Apply now if you haven\u2019t. Banks are filling ${RD_SOON.toLowerCase()} this winter and spring. They\u2019re on the ${RD_JOBS}.`), 'Practice technical questions weekly.', `Check ${RD_PROG} for the ones with spring deadlines.`, RN('s', 'Line up something for this summer too.')],
+      buy: [RN('n', `Apply for banking internships now, since that\u2019s the usual way in. Banks are filling ${RD_SOON.toLowerCase()} this winter and spring.`), RN('s', 'Ask local private equity firms, venture funds, and search funds about this summer. They hire late and informally.'), RD_VC],
+      invest: [RN('s', `Apply for this summer at wealth and asset managers. Roles are on the ${RD_JOBS}.`), 'Keep up coffee chats. The big firms open next year\u2019s programs over the summer and fall.'],
+      corp: [RN('s', `Apply for this summer. Companies keep posting through spring, and any finance or accounting role counts. They\u2019re on the ${RD_JOBS}.`), 'Keep your r\u00e9sum\u00e9 current. Next year\u2019s internships start posting in the fall.'] },
     Junior: {
-      bank: ['If you have an offer, prepare: accounting, Excel, and modeling. Talk to people who interned there.', `If you don\u2019t, apply to boutiques, regional banks, and valuation groups on the ${RD_JOBS}, and plan for full-time recruiting this fall.`],
-      buy: ['If you have an offer, prepare: accounting, Excel, and modeling. Talk to people who interned there.', 'If you don\u2019t, reach out to local firms directly. They often hire summer interns in spring.', RD_VC],
-      invest: [`Many firms are still hiring for this summer. Apply now from the ${RD_JOBS}.`, 'Be ready to pitch a stock in interviews.'],
-      corp: [`The big programs mostly filled in the fall. Apply to smaller companies and late openings on the ${RD_JOBS} now.`, 'Full-time rotational programs open in the fall, so have your r\u00e9sum\u00e9 ready by August.'] },
+      bank: [RY('s', 'If you have an offer, ', 'prepare: accounting, Excel, and modeling. Talk to people who interned there.'), RX('s', 'If you don\u2019t, ', `apply to boutiques, regional banks, and valuation groups on the ${RD_JOBS}, and plan for full-time recruiting this fall.`)],
+      buy: [RY('s', 'If you have an offer, ', 'prepare: accounting, Excel, and modeling. Talk to people who interned there.'), RX('s', 'If you don\u2019t, ', 'reach out to local firms directly. They often hire summer interns in spring.'), RD_VC],
+      invest: [RN('s', `Many firms are still hiring for this summer. Apply now from the ${RD_JOBS}.`), 'Be ready to pitch a stock in interviews.'],
+      corp: [RN('s', `The big programs mostly filled in the fall. Apply to smaller companies and late openings on the ${RD_JOBS} now.`), 'Full-time rotational programs open in the fall, so have your r\u00e9sum\u00e9 ready by August.'] },
     Senior: {
-      bank: ['If you have an offer, get ready for the job.', `If you don\u2019t, analyst seats are few by now. Apply to boutiques, valuation, corporate banking, and credit roles on the ${RD_JOBS}.`],
-      buy: ['Jobs here are rare straight out of school. Apply to local firms, or start in banking or valuation and move over.', ['For venture capital, a job at a startup is a good way in.', 'Venture capital']],
-      invest: [`Firms hire year-round. Apply now from the ${RD_JOBS}.`],
-      corp: [`Apply for full-time analyst roles now. Companies hire close to the start date, and roles are on the ${RD_JOBS}.`, 'If you have an offer you haven\u2019t accepted, keep interviewing so you can compare and negotiate. Base pay, signing bonus, and start date can all move, except in rotational programs where the whole class gets the same package.'] } },
+      bank: [RY('j', 'If you have an offer, ', 'get ready for the job.'), RX('j', 'If you don\u2019t, ', `analyst seats are few by now. Apply to boutiques, valuation, corporate banking, and credit roles on the ${RD_JOBS}.`)],
+      buy: [RN('j', 'Jobs here are rare straight out of school. Apply to local firms, or start in banking or valuation and move over.'), RN('j', 'For venture capital, a job at a startup is a good way in.', 'Venture capital')],
+      invest: [RN('j', `Firms hire year-round. Apply now from the ${RD_JOBS}.`)],
+      corp: [RN('j', `Apply for full-time analyst roles now. Companies hire close to the start date, and roles are on the ${RD_JOBS}.`), RO('If you have an offer you haven\u2019t accepted, ', 'keep interviewing so you can compare and negotiate. Base pay, signing bonus, and start date can all move, except in rotational programs where the whole class gets the same package.')] } },
   summer: {
     Freshman: {
-      bank: ['Work any job, or the internship if you landed one.', 'Meet two alumni for coffee, and learn accounting basics.', `Sophomore programs open in late summer. Watch ${RD_PROG}.`],
-      buy: ['Work any job, or the internship if you landed one.', 'Meet two alumni for coffee, and learn accounting basics.', `Sophomore programs open in late summer. Watch ${RD_PROG}.`, RD_VC],
-      invest: ['Work any job, or the internship if you landed one.', 'Meet two alumni for coffee.', 'Build a short list of investments you can talk about.'],
-      corp: ['Work any job, or the internship if you landed one.', 'Meet two alumni for coffee.', 'Get comfortable in Excel.'] },
+      bank: [RN('s', 'Work any job, or the internship if you landed one.'), 'Meet two alumni for coffee, and learn accounting basics.', `Sophomore programs open in late summer. Watch ${RD_PROG}.`],
+      buy: [RN('s', 'Work any job, or the internship if you landed one.'), 'Meet two alumni for coffee, and learn accounting basics.', `Sophomore programs open in late summer. Watch ${RD_PROG}.`, RD_VC],
+      invest: [RN('s', 'Work any job, or the internship if you landed one.'), 'Meet two alumni for coffee.', 'Build a short list of investments you can talk about.'],
+      corp: [RN('s', 'Work any job, or the internship if you landed one.'), 'Meet two alumni for coffee.', 'Get comfortable in Excel.'] },
     Sophomore: {
-      bank: ['Do your internship well. It\u2019s what you\u2019ll talk about in every interview.', `If you don\u2019t have an offer for next summer yet, keep applying. Some banks are still open, and they\u2019re on the ${RD_JOBS}.`, 'Keep practicing technical questions.'],
-      buy: ['Do your internship well. It\u2019s what you\u2019ll talk about in every interview.', 'If you don\u2019t have a banking offer for next summer yet, keep applying. Some banks are still open.', ['A summer at a startup counts for venture capital.', 'Venture capital']],
-      invest: ['Do your internship well.', 'Next summer\u2019s internships at the big firms start posting in the fall. Update your r\u00e9sum\u00e9 with this summer\u2019s work.'],
-      corp: ['Do your internship well.', 'Next summer\u2019s internships start posting in the fall. Update your r\u00e9sum\u00e9 with this summer\u2019s work.'] },
+      bank: [RY('s', '', 'Do your internship well. It\u2019s what you\u2019ll talk about in every interview.'), RX('n', 'If you don\u2019t have an offer for next summer yet, ', `keep applying. Some banks are still open, and they\u2019re on the ${RD_JOBS}.`), 'Keep practicing technical questions.'],
+      buy: [RY('s', '', 'Do your internship well. It\u2019s what you\u2019ll talk about in every interview.'), RX('n', 'If you don\u2019t have a banking offer for next summer yet, ', 'keep applying. Some banks are still open.'), ['A summer at a startup counts for venture capital.', 'Venture capital']],
+      invest: [RY('s', '', 'Do your internship well.'), 'Next summer\u2019s internships at the big firms start posting in the fall. Update your r\u00e9sum\u00e9 with this summer\u2019s work.'],
+      corp: [RY('s', '', 'Do your internship well.'), 'Next summer\u2019s internships start posting in the fall. Update your r\u00e9sum\u00e9 with this summer\u2019s work.'] },
     Junior: {
-      bank: ['Earn the return offer.', 'If you don\u2019t have an internship, full-time recruiting comes early in the fall. Prepare and network now.'],
-      buy: ['Earn the return offer.', 'If you don\u2019t have an internship, full-time recruiting comes early in the fall. Prepare and network now.'],
-      invest: ['Earn the return offer.', 'If you don\u2019t have an internship, full-time applications open in the fall. Prepare now.'],
-      corp: ['Earn the return offer.', 'Rotational programs open in the fall. Have your r\u00e9sum\u00e9 ready by August.'] },
+      bank: [RY('s', '', 'Earn the return offer.'), RX('s', 'If you don\u2019t have an internship, ', 'full-time recruiting comes early in the fall. Prepare and network now.')],
+      buy: [RY('s', '', 'Earn the return offer.'), RX('s', 'If you don\u2019t have an internship, ', 'full-time recruiting comes early in the fall. Prepare and network now.')],
+      invest: [RY('s', '', 'Earn the return offer.'), RX('s', 'If you don\u2019t have an internship, ', 'full-time applications open in the fall. Prepare now.')],
+      corp: [RY('s', '', 'Earn the return offer.'), 'Rotational programs open in the fall. Have your r\u00e9sum\u00e9 ready by August.'] },
     Senior: {
-      bank: ['If you\u2019re starting a job, get ready for it.', `If you\u2019re still looking, keep applying. Firms hire year-round for openings, and they\u2019re on the ${RD_JOBS}.`],
-      buy: ['If you\u2019re starting a job, get ready for it.', 'If you\u2019re still looking, keep applying to local firms, or start in banking or valuation and move over.'],
-      invest: ['If you\u2019re starting a job, get ready for it.', `If you\u2019re still looking, keep applying. Firms hire year-round, and roles are on the ${RD_JOBS}.`],
-      corp: ['If you\u2019re starting a job, get ready for it.', `If you\u2019re still looking, keep applying. Companies hire close to the start date, and roles are on the ${RD_JOBS}.`] } } };
-const RD_MASTERS = 'Master\u2019s or higher', RD_UNSURE = 'Not sure yet';
+      bank: [RY('j', 'If you\u2019re starting a job, ', 'get ready for it.'), RX('j', 'If you\u2019re still looking, ', `keep applying. Firms hire year-round for openings, and they\u2019re on the ${RD_JOBS}.`)],
+      buy: [RY('j', 'If you\u2019re starting a job, ', 'get ready for it.'), RX('j', 'If you\u2019re still looking, ', 'keep applying to local firms, or start in banking or valuation and move over.')],
+      invest: [RY('j', 'If you\u2019re starting a job, ', 'get ready for it.'), RX('j', 'If you\u2019re still looking, ', `keep applying. Firms hire year-round, and roles are on the ${RD_JOBS}.`)],
+      corp: [RY('j', 'If you\u2019re starting a job, ', 'get ready for it.'), RX('j', 'If you\u2019re still looking, ', `keep applying. Companies hire close to the start date, and roles are on the ${RD_JOBS}.`)] } } };
+const RD_UNSURE = 'Not sure yet', RD_MASTERS = 'Master\u2019s or higher';
+const roadCap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const roadJoin = (a: string[]) => a.length < 2 ? a.join('') : a.length === 2 ? a.join(' and ') : a.slice(0, -1).join(', ') + ', and ' + a[a.length - 1];
-function roadFor(year: string, interests: string[], top: string[], sem: string, careers: { title: string; category: string }[]) {
+// One step's wording for this person, or '' when it doesn't apply. st = what they've lined up ({ s, n, j }, '' = not answered).
+// Not answered: everything shows, with its "If you have\u2026" opening. Have it: these steps go, and the card from roadHave takes over.
+function roadStep(b: any, st: any, all: boolean, picked: string[]): string {
+  if (typeof b === 'string') return b;
+  if (Array.isArray(b)) return all || picked.includes(b[1]) ? b[0] : '';
+  if (b.only && !all && !picked.includes(b.only)) return '';
+  const v = st[b.k] || '';
+  if (!v) return b.lead != null ? b.lead + b.t : b.w === 'no' ? b.t : '';
+  return b.w === 'no' && v !== 'yes' && v !== 'accepted' ? roadCap(b.t) : '';
+}
+// The cards for what they've lined up. P = their answers (member_placements), for the firm names.
+function roadHave(year: string, sem: string, st: any, P: any) {
+  const out: { title: string; todo: string[] }[] = [], at = (f: string) => f ? ' at ' + f : '', sr = year === 'Senior' || year === 'Graduate student';
+  if (!sr && st.s === 'yes') out.push({ title: `Your internship ${sem === 'fall' ? 'this coming summer' : 'this summer'}${at(P.summer_firm)}`, todo:
+    sem === 'summer' ? [year === 'Junior' ? 'The goal is the return offer. Tell your team you want to come back.' : 'Do it well. It\u2019s what you\u2019ll talk about in every interview.', 'Ask for feedback halfway through, while there\u2019s still time to act on it.', 'Keep a list of what you worked on for your r\u00e9sum\u00e9.']
+    : year === 'Freshman' ? ['You\u2019re ahead of most. Ask your manager what to learn before you start.', `Next fall, apply to the sophomore programs on ${RD_PROG}.`]
+    : year === 'Sophomore' ? ['Prepare for it. Ask your manager what to learn before you start.', ...(st.n === 'yes' ? [] : ['Keep going on next year\u2019s applications. This summer\u2019s work is what you\u2019ll talk about in those interviews.'])]
+    : ['Prepare: accounting, Excel, and modeling.', 'Talk to people who interned there.', 'The goal this summer is the return offer.'] });
+  if (year === 'Sophomore' && st.n === 'yes') out.push({ title: `Your internship the summer after junior year${at(P.next_firm)}`,
+    todo: ['The hard part is done. Keep your GPA where the offer requires.', 'Learn accounting and modeling before you start.', 'Help classmates who are still recruiting.'] });
+  if (sr && st.j === 'accepted') out.push({ title: `Your job${at(P.job_firm)}`,
+    todo: ['Get the offer in writing, and finish the background check and paperwork quickly.', 'Meet its conditions: graduate on time and keep the GPA it requires.', 'Find out what exams or training your firm expects before you start.',
+      'Stay in touch with the firm, and keep your network warm and your r\u00e9sum\u00e9 current.', 'If the start date gets pushed, or the firm announces layoffs or a hiring freeze, start looking again right away.'] });
+  if (sr && st.j === 'offer') out.push({ title: `Your offer${P.job_firm ? ' from ' + P.job_firm : ''}`,
+    todo: ['Compare it with anything else you have in progress.', 'Negotiate if it isn\u2019t a rotational program. Base pay, signing bonus, and start date can all move.', 'Decide before the deadline. Once you accept, stop interviewing.'] });
+  return out;
+}
+// One person's roadmap: the groups to show (in the order of their interests, top picks first) and what to do in each.
+// groupOf(title) says which of the four groups a career path belongs to.
+function roadFor(year: string, interests: string[], top: string[], sem: string, st: any, groupOf: (t: string) => string | null) {
+  const ints = (interests || []).filter(x => x !== RD_UNSURE), first = (top || []).filter(x => ints.includes(x));
+  const picked = [...first, ...ints.filter(x => !first.includes(x))], groups: string[] = [];
+  picked.forEach(x => { const g = groupOf(x); if (g && !groups.includes(g)) groups.push(g); });
+  const all = !groups.length, rows = (ROAD[sem] || {})[year === 'Graduate student' ? 'Senior' : year] || null, shown = all ? Object.keys(ROAD_GROUPS) : groups;
+  const sections = !rows ? [] : shown.map(g => ({ g, title: all ? ROAD_NAMES[g] : roadJoin(picked.filter(x => groupOf(x) === g)),
+    todo: [...rows[g].map((b: any) => roadStep(b, st, all, picked)).filter(Boolean),
+      ...(year === 'Graduate student' && sem !== 'summer' && st.j !== 'accepted' ? [`Look for associate programs for master\u2019s students, and check the ${RD_JOBS} for listings marked ${RD_MASTERS}.`] : [])] as string[] })).filter(x => x.todo.length);
+  return { all, banking: shown.includes('bank') || shown.includes('buy'), sections };
+}
+// One member's roadmap email. P = what they've lined up this school year (member_placements), if they answered.
+// kind: 'full' (their sections), 'unsure' (picked "Not sure yet"), 'profile' (no year or no interests).
+function roadmapEmail(m: { first?: string; year?: string; interests?: string[]; interest_top?: string[] }, sem: string, site: string, careers: { title: string; category: string }[], panel: { id: string; title: string; day: string } | null, P: any = {}) {
+  const season = sem, hello = `Hi ${m.first || 'there'},`, years = Object.keys(ROAD_WHO), year = years.includes(m.year || '') ? m.year! : '';
   const groupOf = (title: string) => { const g = Object.keys(ROAD_GROUPS).find((k) => ROAD_GROUPS[k].includes(title)); if (g) return g;
     const c = careers.find((x) => x.title === title); return c ? (c.category === 'corporate' ? 'corp' : 'bank') : null; };
-  const ints = (interests || []).filter((x) => x !== RD_UNSURE), first = (top || []).filter((x) => ints.includes(x));
-  const picked = [...first, ...ints.filter((x) => !first.includes(x))], groups: string[] = [];
-  picked.forEach((x) => { const g = groupOf(x); if (g && !groups.includes(g)) groups.push(g); });
-  const rows = (ROAD[sem] || {})[year === 'Graduate student' ? 'Senior' : year] || null;
-  return !rows ? [] : groups.map((g) => ({ title: roadJoin(picked.filter((x) => groupOf(x) === g)),
-    todo: [...rows[g].filter((b: any) => typeof b === 'string' || picked.includes(b[1])).map((b: any) => typeof b === 'string' ? b : b[0]),
-      ...(year === 'Graduate student' && sem !== 'summer' ? [`Look for associate programs for master\u2019s students, and check the ${RD_JOBS} for listings marked ${RD_MASTERS}.`] : [])] as string[] }));
-}
-// One member's roadmap email. kind: 'full' (their sections), 'unsure' (picked "Not sure yet"), 'profile' (no year or no interests).
-function roadmapEmail(m: { first?: string; year?: string; interests?: string[]; interest_top?: string[] }, sem: string, site: string, careers: { title: string; category: string }[], panel: { id: string; title: string; day: string } | null) {
-  const season = sem, hello = `Hi ${m.first || 'there'},`, years = Object.keys(ROAD_WHO), year = years.includes(m.year || '') ? m.year! : '';
-  const ints = m.interests || [], secs = year ? roadFor(year, ints, m.interest_top || [], sem, careers) : [];
+  const ints = m.interests || [], st = { s: P.summer || '', n: P.next_summer || '', j: P.job || '' };
+  const r = year ? roadFor(year, ints, m.interest_top || [], sem, st, groupOf) : { all: true, banking: false, sections: [] };
+  const have = year ? roadHave(year, sem, st, P) : [];
   const abs = (h: string) => h.replace(/href="#/g, `style="color:#185C33" href="${site}/#`);
   const plain = (h: string) => h.replace(/<a href="#([^"]*)">([^<]*)<\/a>/g, `$2 (${site}/#$1)`);
   const footer = `You're getting this because you're a Wolverine Finance Association member. To stop these emails, turn off club emails in My account: <a href="${site}/#account" style="color:#185C33">${site}/#account</a>`;
   const p = (s: string) => `<p style="margin:0 0 12px">${s}</p>`;
   if (!year || !ints.length) {
     const subject = `Get your WFA roadmap for ${season} semester`, body = `Add your ${!year && !ints.length ? 'year in school and career interests' : !year ? 'year in school' : 'career interests'} to your WFA profile, and we\u2019ll show you what to work on this ${season}: when to apply, who to talk to, and what to prepare.`;
-    return { kind: 'profile', subject, push: 'Add your year and career interests to see it.', link: `${site}/#account`,
-      html: htmlEmail(p(escHtml(hello)) + p(body), { label: 'Update my profile', url: `${site}/#account` }, footer), text: `${hello}\n\n${body}\n\nUpdate my profile: ${site}/#account` };
+    return { kind: 'profile', subject, html: htmlEmail(p(escHtml(hello)) + p(body), { label: 'Update my profile', url: `${site}/#account` }, footer), text: `${hello}\n\n${body}\n\nUpdate my profile: ${site}/#account` };
   }
   const subject = `Your WFA roadmap for ${season} semester`, link = `${site}/#roadmap`;
   const close = 'If your year or interests have changed, update your profile and your roadmap changes with it.';
-  if (!secs.length) {
+  const sr = year === 'Senior' || year === 'Graduate student', asked = sr ? !!st.j : !!st.s || !!st.n;
+  const tell = asked ? '' : sr ? 'Already have a job lined up? Tell us on your roadmap, and it changes to match.' : 'Already have an internship lined up? Tell us on your roadmap, and it changes to match.';
+  const secHtml = (list: { title: string; todo: string[] }[]) => list.map((s) => `<p style="margin:16px 0 6px;font-weight:bold">${escHtml(s.title)}</p><ul style="margin:0 0 12px;padding-left:20px">${s.todo.map((x) => `<li style="margin-bottom:6px">${abs(x)}</li>`).join('')}</ul>`).join('');
+  const secText = (list: { title: string; todo: string[] }[]) => list.map((s) => `${s.title}\n${s.todo.map((x) => '- ' + plain(x)).join('\n')}`).join('\n\n');
+  const after = p(close) + (tell ? p(tell) : ''), afterText = close + (tell ? '\n\n' + tell : '');
+  if (r.all) {
     const lead = `You told us you\u2019re not sure yet which area of finance is for you. That\u2019s normal.`;
     const next = panel ? [`Come to <a href="#event/${panel.id}">${escHtml(panel.title)}</a> on ${panel.day}. It covers every area in one sitting.`, `Come to ${panel.title} on ${panel.day} (${site}/#event/${panel.id}). It covers every area in one sitting.`]
       : ['Come to one event in each area this semester, and read about each path on <a href="#resources">Resources</a>.', `Come to one event in each area this semester, and read about each path on Resources (${site}/#resources).`];
     const more = `Your roadmap shows what students in your year are doing this ${season} in each area.`;
-    return { kind: 'unsure', subject, push: `See what to work on this ${season}.`, link,
-      html: htmlEmail(p(escHtml(hello)) + p(lead + ' ' + abs(next[0])) + p(more), { label: 'See my roadmap', url: link }, footer, p(close)), text: `${hello}\n\n${lead} ${next[1]}\n\n${more}\n\nSee my roadmap: ${link}\n\n${close}` };
+    return { kind: 'unsure', subject, html: htmlEmail(p(escHtml(hello)) + p(lead + ' ' + abs(next[0])) + secHtml(have) + p(more), { label: 'See my roadmap', url: link }, footer, after),
+      text: `${hello}\n\n${lead} ${next[1]}\n\n${have.length ? secText(have) + '\n\n' : ''}${more}\n\nSee my roadmap: ${link}\n\n${afterText}` };
   }
   const based = 'based on the careers on your WFA profile.';
   const intro = sem !== 'summer' || year === 'Graduate student' ? `Here\u2019s what to work on this ${season} as a ${year.toLowerCase()}, ${based}`
     : `${year === 'Senior' ? 'You\u2019ve graduated.' : `You\u2019ve finished your ${year.toLowerCase()} year.`} Here\u2019s what to work on this summer, ${based}`;
-  const html = secs.map((s) => `<p style="margin:16px 0 6px;font-weight:bold">${escHtml(s.title)}</p><ul style="margin:0 0 12px;padding-left:20px">${s.todo.map((x) => `<li style="margin-bottom:6px">${abs(x)}</li>`).join('')}</ul>`).join('');
-  const text = secs.map((s) => `${s.title}\n${s.todo.map((x) => '- ' + plain(x)).join('\n')}`).join('\n\n');
-  return { kind: 'full', subject, push: `See what to work on this ${season}.`, link,
-    html: htmlEmail(p(escHtml(hello)) + p(intro) + html, { label: 'See my roadmap', url: link }, footer, p(close)), text: `${hello}\n\n${intro}\n\n${text}\n\nSee my roadmap: ${link}\n\n${close}` };
+  const list = [...have, ...r.sections];
+  return { kind: 'full', subject, html: htmlEmail(p(escHtml(hello)) + p(intro) + secHtml(list), { label: 'See my roadmap', url: link }, footer, after),
+    text: `${hello}\n\n${intro}\n\n${secText(list)}\n\nSee my roadmap: ${link}\n\n${afterText}` };
 }
 
 // The email with a virtual event's join link (142-virtual-events.sql). Only the parts that fit the person are included:
@@ -1032,10 +1073,13 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
           const { data: pan } = await db.from('events').select('id, title, date').eq('all_areas', true).eq('draft', false).eq('test', false).gte('date', isoDay(Date.now())).order('date').limit(1);
           const panel = pan && pan[0] ? { id: pan[0].id, title: pan[0].title, day: new Date(pan[0].date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }) } : null;
           const to = real((members || []).map((m) => m.email)).filter((e) => (byEmail.get(e) || {}).email_opt_in !== false);
+          // What each member said they've lined up this school year (151-placements.sql). Only used for their own email.
+          const { data: placed } = await db.from('member_placements').select('*').eq('cycle', p.month >= 8 ? p.year : p.year - 1);
+          const placedBy = new Map((placed || []).map((x: any) => [x.email, x]));
           let sent = 0;
           for (let i = 0; i < to.length; i += 100) {
             const chunk = to.slice(i, i + 100);
-            const r = await resendBatch(chunk.map((e) => { const m = roadmapEmail(byEmail.get(e) || {}, sem, site, careers || [], panel); return { to: [e], subject: m.subject, html: m.html, text: m.text }; }));
+            const r = await resendBatch(chunk.map((e) => { const m = roadmapEmail(byEmail.get(e) || {}, sem, site, careers || [], panel, placedBy.get(e) || {}); return { to: [e], subject: m.subject, html: m.html, text: m.text }; }));
             if (r.ok) sent += chunk.length;
             await new Promise((res) => setTimeout(res, 600));
           }
