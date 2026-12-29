@@ -991,8 +991,8 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
     // profile_reminders first so it only goes out once.
     if (cfg?.profile_reminders !== false) {
       const p = mtParts(Date.now());
-      const from = p.month === 8 ? 1 : 8;
-      if ([1, 8].includes(p.month) && (p.day > from || (p.day === from && p.hour >= 10))) {
+      const startDay = p.month === 8 ? 1 : 8;
+      if ([1, 8].includes(p.month) && (p.day > startDay || (p.day === startDay && p.hour >= 10))) {
         const period = `${p.year}-${String(p.month).padStart(2, '0')}`;
         const claim = await db.from('profile_reminders').insert({ period }).select('period').single();
         if (!claim.error) {
@@ -1022,8 +1022,8 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
     // profile_reminders under its own period ('2027-01-roadmap') so it only goes out once.
     if (cfg?.roadmap_emails !== false) {
       const p = mtParts(Date.now());
-      const from = p.month === 8 ? 8 : 5;
-      if ([1, 5, 8].includes(p.month) && (p.day > from || (p.day === from && p.hour >= 10))) {
+      const startDay = p.month === 8 ? 8 : 5;
+      if ([1, 5, 8].includes(p.month) && (p.day > startDay || (p.day === startDay && p.hour >= 10))) {
         const period = `${p.year}-${String(p.month).padStart(2, '0')}-roadmap`;
         const claim = await db.from('profile_reminders').insert({ period }).select('period').single();
         if (!claim.error) {
