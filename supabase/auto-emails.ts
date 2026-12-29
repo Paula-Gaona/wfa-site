@@ -986,11 +986,13 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       }
     }
 
-    // Start-of-semester profile check (see 67-profile-reminders.sql): January, May, and August, on the 8th at 10 AM
-    // Mountain Time (or the first run after). Claimed in profile_reminders first so it only goes out once.
+    // Start-of-semester profile check (see 67-profile-reminders.sql): January 8 and August 1 at 10 AM Mountain Time (or
+    // the first run after). August is early so years are moved up before the roadmap email on the 8th. Claimed in
+    // profile_reminders first so it only goes out once.
     if (cfg?.profile_reminders !== false) {
       const p = mtParts(Date.now());
-      if ([1, 8].includes(p.month) && (p.day > 8 || (p.day === 8 && p.hour >= 10))) {
+      const from = p.month === 8 ? 1 : 8;
+      if ([1, 8].includes(p.month) && (p.day > from || (p.day === from && p.hour >= 10))) {
         const period = `${p.year}-${String(p.month).padStart(2, '0')}`;
         const claim = await db.from('profile_reminders').insert({ period }).select('period').single();
         if (!claim.error) {
@@ -1015,12 +1017,13 @@ Its guide lists every step with a due date, and you'll get a reminder the day be
       }
     }
 
-    // My roadmap (see roadmapEmail): what to work on this semester, by year and career interests. January, May, and
-    // August, on the 15th at 10 AM Mountain Time (or the first run after), a week after the profile check. Claimed in
+    // My roadmap (see roadmapEmail): what to work on this semester, by year and career interests. January 5, May 5, and
+    // August 8 at 10 AM Mountain Time (or the first run after). August waits a week after the profile check. Claimed in
     // profile_reminders under its own period ('2027-01-roadmap') so it only goes out once.
     if (cfg?.roadmap_emails !== false) {
       const p = mtParts(Date.now());
-      if ([1, 5, 8].includes(p.month) && (p.day > 15 || (p.day === 15 && p.hour >= 10))) {
+      const from = p.month === 8 ? 8 : 5;
+      if ([1, 5, 8].includes(p.month) && (p.day > from || (p.day === from && p.hour >= 10))) {
         const period = `${p.year}-${String(p.month).padStart(2, '0')}-roadmap`;
         const claim = await db.from('profile_reminders').insert({ period }).select('period').single();
         if (!claim.error) {
