@@ -1466,7 +1466,7 @@ function eventOptions(list, sel, blank){
 function tabCounts(which){
   if (which === 'admin') return { applications: db.apps.filter(a => a.status === 'new').length };
   return {
-    approvals: db.pending.filter(c => c.status === 'pending' && (isApprover() || c.author === session)).length,
+    approvals: db.pending.filter(c => c.status === 'pending' && (isApprover() || c.author === session)).length + Object.values(db.requests || {}).filter(rqWaitingOnMe).length,
     questions: db.questions.filter(q => q.status === 'new').length,
     tasks: db.tasks.filter(t => !t.done && t.who === session && t.due <= todayIso()).length,   // your tasks due today or overdue
     contacts: ctMineDue(),   // your contacts that need a follow-up
@@ -6825,6 +6825,7 @@ function changePreview(c){
 }
 function approvalsBody(){
   const pending = db.pending.filter(c => c.status === 'pending'), mine = db.pending.filter(c => c.author === session).slice(0, 25);
+  const evWait = db.events.filter(e => rqWaitingOnMe(rqOf(e.id)));   // event requests waiting on me (the Scheduling page is off the menu)
   const label = c => `${CHANGE_NAMES[c.kind] || c.kind}: ${{ add: 'add', edit: 'edit', delete: 'delete', publish: 'publish', unpublish: 'unpublish' }[c.action]}`;
   const card = (c, review) => `<article class="panel stack" style="gap:8px">
       <div class="row" style="justify-content:space-between;align-items:start;gap:8px">
@@ -6840,6 +6841,9 @@ function approvalsBody(){
     </article>`;
   return `<div class="stack" style="gap:24px">
     <p class="muted" style="margin:0">${canPublish() ? 'You can publish changes directly.' : 'Changes members can see (events, announcements, recaps and their slides, resources, careers, the timeline, and the About page) go here for a president or vice president to approve.'}</p>
+    ${evWait.length ? `<section class="stack" style="gap:12px"><div class="section-head"><h2>Events waiting for you</h2><span class="muted">${evWait.length}</span></div>
+      <div>${evWait.map(e => `<div class="list-row"><div><div class="ev-title">${esc(e.title)}${rqTag(e.id)}</div><div class="ev-sub">${e.date ? fmtDay(e.date) : 'No date yet'}${rqOf(e.id).sent_by ? ' · From ' + esc(userName(rqOf(e.id).sent_by)) : ''}</div></div>
+        <button class="btn small" data-act="rq-open" data-id="${e.id}">Review and approve</button></div>`).join('')}</div></section>` : ''}
     ${isApprover() ? `<section class="stack" style="gap:12px"><div class="section-head"><h2>Waiting for approval</h2><span class="muted">${pending.length}</span></div>
       ${pending.map(c => card(c, true)).join('') || '<div class="empty">Nothing waiting. Nice.</div>'}</section>` : ''}
     <section class="stack" style="gap:12px"><div class="section-head"><h2>Your submissions</h2></div>
@@ -9133,7 +9137,7 @@ function viewOfficer(){
         ${(() => { const all = db.events.filter(x => x.draft).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
           // Two lists: drafts with a coming-soon page (their link already shows something), and plain drafts.
           const row = ev => `<div class="list-row"><div><div class="ev-title">${esc(ev.title)}${needsSched(ev.cat) ? (rqTag(ev.id) || (needsSignoff(ev.cat) ? ' <span class="tag">Not sent to the presidents</span>' : '')) : ''}${pendingFor('event', ev.id).length ? ' <span class="tag warn">Waiting for approval</span>' : ''}</div><div class="ev-sub">${fmtDay(ev.date)} · ${esc(catName(ev.cat))}</div></div>
-            <div class="row" style="gap:6px">${!needsSignoff(ev.cat) ? `<button class="btn small" data-act="publish-event" data-id="${ev.id}">${canPublish() ? 'Publish' : 'Submit for approval'}</button>` : !['signoff', 'sent', 'submitted', 'published'].includes((rqOf(ev.id) || {}).status) ? `<button class="btn small" data-act="signoff-send" data-id="${ev.id}">${signoffLabel()}</button>` : ''}<button class="btn ghost small" data-act="edit-event" data-id="${ev.id}">Edit</button>${guideBtn(ev)}${fairBtn(ev)}${ev.comingSoon ? `<a class="btn ghost small" href="#event/${ev.id}">View page</a>` : ''}<button class="btn ghost small" data-act="copy-link" data-id="${ev.id}">Copy link</button><button class="btn ghost small" data-act="qr" data-id="${ev.id}" data-kind="page">QR code</button>${isScheduler() ? `<button class="btn ghost small" data-act="soon-toggle" data-id="${ev.id}">${ev.comingSoon ? 'Turn off coming soon' : 'Turn on coming soon'}</button>` : ''}${delBtn('ev-'+ev.id,'Delete','del-event',ev.id)}</div></div>`;
+            <div class="row" style="gap:6px">${rqWaitingOnMe(rqOf(ev.id)) ? `<button class="btn small" data-act="rq-open" data-id="${ev.id}">Review and approve</button>` : ''}${!needsSignoff(ev.cat) ? `<button class="btn small" data-act="publish-event" data-id="${ev.id}">${canPublish() ? 'Publish' : 'Submit for approval'}</button>` : !['signoff', 'sent', 'submitted', 'published'].includes((rqOf(ev.id) || {}).status) ? `<button class="btn small" data-act="signoff-send" data-id="${ev.id}">${signoffLabel()}</button>` : ''}<button class="btn ghost small" data-act="edit-event" data-id="${ev.id}">Edit</button>${guideBtn(ev)}${fairBtn(ev)}${ev.comingSoon ? `<a class="btn ghost small" href="#event/${ev.id}">View page</a>` : ''}<button class="btn ghost small" data-act="copy-link" data-id="${ev.id}">Copy link</button><button class="btn ghost small" data-act="qr" data-id="${ev.id}" data-kind="page">QR code</button>${isScheduler() ? `<button class="btn ghost small" data-act="soon-toggle" data-id="${ev.id}">${ev.comingSoon ? 'Turn off coming soon' : 'Turn on coming soon'}</button>` : ''}${delBtn('ev-'+ev.id,'Delete','del-event',ev.id)}</div></div>`;
           const list = (title, evs, hint) => evs.length ? `<div class="section-head"><h3>${title}</h3><span class="muted">${evs.length}</span></div><div>${evs.map(row).join('')}<span class="hint">${hint}</span></div>` : '';
           return list('Coming soon', all.filter(x => x.comingSoon), 'Drafts with a coming-soon page: their link and QR code show the coming-soon page now, and the full event once it’s published.')
             + list('Drafts', all.filter(x => !x.comingSoon), 'Only officers can see these. A draft’s link and QR code are already final: they start working when it’s published.'); })()}
@@ -11304,7 +11308,7 @@ function guideAddress(){
 function syncTabHash(r){
   const tk = TAB_KEY[r]; if (!tk || /access_token|error_description/.test(location.hash)) return;
   const [key, tabs] = tk, sub = location.hash.slice(1).split('/')[1], third = location.hash.slice(1).split('/')[2];
-  if (r === 'officer' && sub === 'scheduling' && third && location.hash !== ui._hash) ui.schedOpen = third;   // a link to one request
+  if (r === 'officer' && sub === 'scheduling' && location.hash !== ui._hash){ ui.officerTab = 'scheduling'; ui.schedOpen = third || null; }   // a link to one request (the page is off the menu)
   // The address changed (refresh, back button, pasted link): it decides the tab.
   if (location.hash !== ui._hash && sub && tabs.some(([k]) => k === sub)) ui[key] = sub;
   if (r === 'officer' && sub === 'guide' && third && location.hash !== ui._hash) openGuideAddress(third);
@@ -11745,7 +11749,7 @@ document.addEventListener('click', async ev => {
     case 'rq-mon': { ui.rqMonth = ui.rqMonth || {}; const k = t.dataset.k, d = rqState().d, cur = ui.rqMonth[k] || ([...d[k]].sort()[0] || todayIso()).slice(0, 7);
       const [y, m] = cur.split('-').map(Number), n = new Date(y, m - 1 + (+id), 1); ui.rqMonth[k] = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); rqRedraw(); break; }
     case 'rq-file-clear': { const rq = rqState(); delete rq.files[id]; rq.d[id] = null; rqRedraw(); break; }
-    case 'rq-open': ui.schedOpen = id || null; if (id && id.startsWith('g:')) ui.officerTab = 'scheduling'; render(); window.scrollTo(0, 0); break;
+    case 'rq-open': ui.schedOpen = id || null; ui.officerTab = 'scheduling'; history.pushState(null, '', ui._hash = '#officer/scheduling'); render(); window.scrollTo(0, 0); break;
     case 'start-event': ui.officerTab = 'events'; ui.editEvent = null; ui.guestForm = null; ui.rq = null; ui.evNewCat = null; ui.ctLink = null; render(); window.scrollTo(0, 0); break;
     case 'gq-new': ui.officerTab = 'plan'; ui.guestForm = 'new'; ui.gq = null; ui.rq = null; render(); window.scrollTo(0, 0); break;
     case 'gq-edit': ui.officerTab = 'plan'; ui.guestForm = id; ui.gq = null; ui.rq = null; ui.schedOpen = null; render(); window.scrollTo(0, 0); break;
